@@ -39,6 +39,12 @@ export function TopBar({
         </button>
 
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
+          <img
+            src="/assets/aistudio/Neon_LifeBridge_AI_Icon_f65dc833.png"
+            alt=""
+            aria-hidden="true"
+            className="h-6 w-6 shrink-0 rounded-md object-cover ring-1 ring-slate-200/80 lg:hidden dark:ring-slate-700/80"
+          />
           <span className="font-display font-semibold text-slate-500 whitespace-nowrap dark:text-slate-400">
             {copy.brand}
           </span>

@@ -59,9 +59,11 @@ export function Sidebar({
       <div>
         <div className="flex items-center justify-between border-b border-slate-200 pb-4 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            </div>
+            <img
+              src="/assets/aistudio/Neon_LifeBridge_AI_Icon_f65dc833.png"
+              alt="LifeBridge AI"
+              className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-xs ring-1 ring-slate-200/80 dark:ring-slate-700/80"
+            />
             <span className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap dark:text-slate-100">
               {copy.brand}
             </span>
