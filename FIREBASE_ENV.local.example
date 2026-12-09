@@ -1,0 +1,10 @@
+# This file contains public Firebase web configuration values.
+# Copy it to .env.local for local development; never add private API keys here.
+
+VITE_FIREBASE_API_KEY="AIzaSyCIappbYe_835nIlY-oZLrlKsnQVjpt94Q"
+VITE_FIREBASE_AUTH_DOMAIN="lifebridge-ai-27945.firebaseapp.com"
+VITE_FIREBASE_PROJECT_ID="lifebridge-ai-27945"
+VITE_FIREBASE_STORAGE_BUCKET="lifebridge-ai-27945.firebasestorage.app"
+VITE_FIREBASE_MESSAGING_SENDER_ID="435156544047"
+VITE_FIREBASE_APP_ID="1:435156544047:web:79cc36e75581972bc7b4da"
+VITE_FIREBASE_DATABASE_ID=""
