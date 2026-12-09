@@ -1,0 +1,6 @@
+{
+  "name": "LifeBridge AI",
+  "description": "Turn confusing real-world messages, notices, and documents into verified facts and safe, prioritized action plans.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
