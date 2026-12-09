@@ -13,7 +13,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import type { SavedReportEntry, SupportedLanguage } from '../types/lifebridge';
-import { firestoreDb } from './firebase';
+import { getFirestoreDb } from './firebase';
 
 export interface FirestoreUserProfile {
   uid: string;
@@ -31,6 +31,7 @@ export async function ensureUserProfileDoc(params: {
   authProvider: 'password' | 'google.com';
   emailVerified: boolean;
 }): Promise<void> {
+  const firestoreDb = getFirestoreDb();
   if (!firestoreDb || !params.emailVerified) return;
 
   try {
@@ -53,6 +54,7 @@ export async function ensureUserProfileDoc(params: {
 }
 
 export async function fetchUserProfileDoc(uid: string): Promise<FirestoreUserProfile | null> {
+  const firestoreDb = getFirestoreDb();
   if (!firestoreDb) return null;
   try {
     const snap = await getDoc(doc(firestoreDb, 'users', uid));
@@ -76,6 +78,7 @@ export async function updateUserProfileDoc(params: {
   email: string;
   preferredLanguage: SupportedLanguage;
 }): Promise<void> {
+  const firestoreDb = getFirestoreDb();
   if (!firestoreDb) return;
   try {
     const ref = doc(firestoreDb, 'users', params.uid);
@@ -94,6 +97,7 @@ export async function updateUserProfileDoc(params: {
 }
 
 export async function saveReportToFirestore(uid: string, entry: SavedReportEntry): Promise<void> {
+  const firestoreDb = getFirestoreDb();
   if (!firestoreDb) return;
   try {
     const reportRef = doc(firestoreDb, 'users', uid, 'savedReports', entry.id);
@@ -113,6 +117,7 @@ export async function saveReportToFirestore(uid: string, entry: SavedReportEntry
 }
 
 export async function loadReportsFromFirestore(uid: string): Promise<SavedReportEntry[]> {
+  const firestoreDb = getFirestoreDb();
   if (!firestoreDb) return [];
   try {
     const q = query(
@@ -140,6 +145,7 @@ export async function loadReportsFromFirestore(uid: string): Promise<SavedReport
 }
 
 export async function deleteReportFromFirestore(uid: string, reportId: string): Promise<void> {
+  const firestoreDb = getFirestoreDb();
   if (!firestoreDb) return;
   try {
     await deleteDoc(doc(firestoreDb, 'users', uid, 'savedReports', reportId));
@@ -149,6 +155,7 @@ export async function deleteReportFromFirestore(uid: string, reportId: string): 
 }
 
 export async function clearSavedReportsInFirestore(uid: string): Promise<void> {
+  const firestoreDb = getFirestoreDb();
   if (!firestoreDb) return;
   try {
     const reportsSnap = await getDocs(
@@ -164,6 +171,7 @@ export async function clearSavedReportsInFirestore(uid: string): Promise<void> {
 }
 
 export async function deleteAllUserDataFromFirestore(uid: string): Promise<void> {
+  const firestoreDb = getFirestoreDb();
   if (!firestoreDb) return;
   try {
     const reportsSnap = await getDocs(

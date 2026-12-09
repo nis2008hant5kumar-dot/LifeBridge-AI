@@ -58,6 +58,20 @@ describe('LifeBridge AI Express API', () => {
     expect(JSON.stringify(res.body)).not.toContain('GEMINI_API_KEY');
   });
 
+  it('GET /api/auth/config returns structured Firebase client config status without server secrets', async () => {
+    const res = await request(app).get('/api/auth/config');
+    expect(res.status).toBe(200);
+    expect(typeof res.body.configured).toBe('boolean');
+    expect(Array.isArray(res.body.missingKeys)).toBe(true);
+    expect(res.body.config).toHaveProperty('apiKey');
+    expect(res.body.config).toHaveProperty('authDomain');
+    expect(res.body.config).toHaveProperty('projectId');
+    expect(res.body.config).toHaveProperty('storageBucket');
+    expect(res.body.config).toHaveProperty('messagingSenderId');
+    expect(res.body.config).toHaveProperty('appId');
+    expect(JSON.stringify(res.body)).not.toContain('GEMINI_API_KEY');
+  });
+
   it('rejects unauthenticated requests to protected endpoints with 401 AUTH_REQUIRED', async () => {
     const analyzeRes = await request(app)
       .post('/api/analyze')

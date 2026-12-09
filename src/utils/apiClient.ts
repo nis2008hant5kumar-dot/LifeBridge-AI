@@ -136,6 +136,26 @@ export async function fetchHealth(): Promise<HealthStatus> {
   });
 }
 
+export async function fetchPublicFirebaseConfig(): Promise<{
+  configured: boolean;
+  missingKeys: string[];
+  config: {
+    apiKey: string;
+    authDomain: string;
+    projectId: string;
+    storageBucket: string;
+    messagingSenderId: string;
+    appId: string;
+    databaseId?: string;
+  };
+}> {
+  return requestJson('/api/auth/config', {
+    method: 'GET',
+    timeoutMs: 8000,
+    requiresAuth: false,
+  });
+}
+
 export async function analyzeTextRequest(params: {
   text: string;
   inputType: 'text' | 'voice';

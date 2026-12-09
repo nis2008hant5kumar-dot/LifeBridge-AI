@@ -29,9 +29,11 @@ import {
 } from 'react';
 import {
   ensureAuthPersistence,
-  firebaseAuth,
+  getFirebaseAuth,
+  getMissingEnvKeys,
   googleProvider,
-  isFirebaseConfigured,
+  initializeFirebaseWithConfig,
+  isFirebaseReady,
   mapFirebaseAuthError,
 } from '../lib/firebase';
 import {
@@ -44,6 +46,7 @@ import type { SupportedLanguage, UserProfileSummary } from '../types/lifebridge'
 import {
   deleteAccountOnServer,
   fetchAccountSession,
+  fetchPublicFirebaseConfig,
   setAuthTokenProvider,
   updateAccountProfileOnServer,
 } from '../utils/apiClient';
@@ -53,6 +56,7 @@ interface AuthContextValue {
   profile: UserProfileSummary | null;
   authReady: boolean;
   isConfigured: boolean;
+  missingEnvKeys: string[];
   isAuthenticated: boolean;
   isEmailVerified: boolean;
   loginWithEmail: (email: string, password: string) => Promise<User>;
@@ -100,10 +104,12 @@ function toProfileSummary(user: User, overrideName?: string | null): UserProfile
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfileSummary | null>(null);
-  const [authReady, setAuthReady] = useState(!isFirebaseConfigured || !firebaseAuth);
+  const [isConfigured, setIsConfigured] = useState<boolean>(() => isFirebaseReady());
+  const [missingEnvKeys, setMissingEnvKeys] = useState<string[]>(() => getMissingEnvKeys());
+  const [authReady, setAuthReady] = useState<boolean>(false);
 
   const getFreshIdToken = useCallback(async (forceRefresh = false): Promise<string | null> => {
-    const active = firebaseAuth?.currentUser;
+    const active = getFirebaseAuth()?.currentUser;
     if (!active) return null;
     try {
       return await active.getIdToken(forceRefresh);
@@ -118,22 +124,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [getFreshIdToken]);
 
   useEffect(() => {
-    if (!isFirebaseConfigured || !firebaseAuth) {
-      setAuthReady(true);
-      return;
-    }
-
     let unsubscribed = false;
     let stopAuthListener: (() => void) | undefined;
 
-    ensureAuthPersistence().finally(() => {
-      if (unsubscribed || !firebaseAuth) return;
-      stopAuthListener = onAuthStateChanged(firebaseAuth, async (nextUser) => {
+    async function bootstrapAuth(): Promise<void> {
+      if (!isFirebaseReady()) {
+        try {
+          const runtime = await fetchPublicFirebaseConfig();
+          if (unsubscribed) return;
+          if (runtime.configured) {
+            initializeFirebaseWithConfig(runtime.config);
+          }
+          setIsConfigured(isFirebaseReady());
+          setMissingEnvKeys(
+            isFirebaseReady() ? [] : runtime.missingKeys || getMissingEnvKeys(),
+          );
+        } catch {
+          if (!unsubscribed) {
+            setIsConfigured(isFirebaseReady());
+            setMissingEnvKeys(getMissingEnvKeys());
+          }
+        }
+      } else {
+        setIsConfigured(true);
+        setMissingEnvKeys([]);
+      }
+
+      const auth = getFirebaseAuth();
+      if (!isFirebaseReady() || !auth) {
+        if (!unsubscribed) {
+          setAuthReady(true);
+        }
+        return;
+      }
+
+      await ensureAuthPersistence();
+      if (unsubscribed) return;
+
+      stopAuthListener = onAuthStateChanged(auth, async (nextUser) => {
         if (unsubscribed) return;
         setUser(nextUser);
         if (nextUser) {
           setProfile(toProfileSummary(nextUser));
-          // Hydrate minimal profile in background without blocking authReady
           const providerId =
             nextUser.providerData[0]?.providerId === 'google.com' ? 'google.com' : 'password';
           if (nextUser.emailVerified) {
@@ -164,7 +196,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         setAuthReady(true);
       });
-    });
+    }
+
+    void bootstrapAuth();
 
     return () => {
       unsubscribed = true;
@@ -173,12 +207,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loginWithEmail = useCallback(async (email: string, password: string): Promise<User> => {
-    if (!firebaseAuth) {
+    const auth = getFirebaseAuth();
+    if (!auth) {
       throw new Error('Firebase Authentication is not configured.');
     }
     try {
       await ensureAuthPersistence();
-      const cred = await signInWithEmailAndPassword(firebaseAuth, email.trim(), password);
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       setUser(cred.user);
       setProfile(toProfileSummary(cred.user));
       return cred.user;
@@ -194,12 +229,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password: string,
       preferredLanguage: SupportedLanguage,
     ): Promise<User> => {
-      if (!firebaseAuth) {
+      const auth = getFirebaseAuth();
+      if (!auth) {
         throw new Error('Firebase Authentication is not configured.');
       }
       try {
         await ensureAuthPersistence();
-        const cred = await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password);
+        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
         const cleanName = displayName.trim();
         if (cleanName) {
           await updateProfile(cred.user, { displayName: cleanName });
@@ -227,12 +263,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginWithGoogle = useCallback(
     async (preferredLanguage: SupportedLanguage): Promise<User> => {
-      if (!firebaseAuth) {
+      const auth = getFirebaseAuth();
+      if (!auth) {
         throw new Error('Firebase Authentication is not configured.');
       }
       try {
         await ensureAuthPersistence();
-        const cred = await signInWithPopup(firebaseAuth, googleProvider);
+        const cred = await signInWithPopup(auth, googleProvider);
         setUser(cred.user);
         setProfile(toProfileSummary(cred.user));
         await ensureUserProfileDoc({
@@ -253,14 +290,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async (): Promise<void> => {
-    if (!firebaseAuth) return;
-    await signOut(firebaseAuth);
+    const auth = getFirebaseAuth();
+    if (!auth) return;
+    await signOut(auth);
     setUser(null);
     setProfile(null);
   }, []);
 
   const resendVerificationEmail = useCallback(async (): Promise<void> => {
-    const active = firebaseAuth?.currentUser;
+    const active = getFirebaseAuth()?.currentUser;
     if (!active) {
       throw new Error('Please sign in first to request a verification email.');
     }
@@ -272,7 +310,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshVerificationStatus = useCallback(async (): Promise<boolean> => {
-    const active = firebaseAuth?.currentUser;
+    const active = getFirebaseAuth()?.currentUser;
     if (!active) return false;
     try {
       await reload(active);
@@ -299,14 +337,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const requestPasswordReset = useCallback(async (email: string): Promise<void> => {
-    if (!firebaseAuth) {
+    const auth = getFirebaseAuth();
+    if (!auth) {
       throw new Error('Firebase Authentication is not configured.');
     }
     try {
-      await sendPasswordResetEmail(firebaseAuth, email.trim());
+      await sendPasswordResetEmail(auth, email.trim());
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
-      // Avoid enumerating whether an email exists in the system
       if (code === 'auth/user-not-found') {
         return;
       }
@@ -315,11 +353,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const checkResetCode = useCallback(async (oobCode: string): Promise<string> => {
-    if (!firebaseAuth) {
+    const auth = getFirebaseAuth();
+    if (!auth) {
       throw new Error('Firebase Authentication is not configured.');
     }
     try {
-      return await verifyPasswordResetCode(firebaseAuth, oobCode);
+      return await verifyPasswordResetCode(auth, oobCode);
     } catch (err) {
       throw new Error(mapFirebaseAuthError(err));
     }
@@ -327,11 +366,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const completePasswordReset = useCallback(
     async (oobCode: string, newPassword: string): Promise<void> => {
-      if (!firebaseAuth) {
+      const auth = getFirebaseAuth();
+      if (!auth) {
         throw new Error('Firebase Authentication is not configured.');
       }
       try {
-        await confirmPasswordReset(firebaseAuth, oobCode, newPassword);
+        await confirmPasswordReset(auth, oobCode, newPassword);
       } catch (err) {
         throw new Error(mapFirebaseAuthError(err));
       }
@@ -340,16 +380,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const completeEmailVerificationCode = useCallback(async (oobCode: string): Promise<void> => {
-    if (!firebaseAuth) {
+    const auth = getFirebaseAuth();
+    if (!auth) {
       throw new Error('Firebase Authentication is not configured.');
     }
     try {
-      await applyActionCode(firebaseAuth, oobCode);
-      if (firebaseAuth.currentUser) {
-        await reload(firebaseAuth.currentUser);
-        await firebaseAuth.currentUser.getIdToken(true);
-        setUser(firebaseAuth.currentUser);
-        setProfile(toProfileSummary(firebaseAuth.currentUser));
+      await applyActionCode(auth, oobCode);
+      if (auth.currentUser) {
+        await reload(auth.currentUser);
+        await auth.currentUser.getIdToken(true);
+        setUser(auth.currentUser);
+        setProfile(toProfileSummary(auth.currentUser));
       }
     } catch (err) {
       throw new Error(mapFirebaseAuthError(err));
@@ -358,7 +399,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updateDisplayName = useCallback(
     async (displayName: string, preferredLanguage: SupportedLanguage): Promise<void> => {
-      const active = firebaseAuth?.currentUser;
+      const active = getFirebaseAuth()?.currentUser;
       if (!active) {
         throw new Error('You must be signed in to update your profile.');
       }
@@ -392,7 +433,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const changePassword = useCallback(
     async (currentPassword: string, newPassword: string): Promise<void> => {
-      const active = firebaseAuth?.currentUser;
+      const active = getFirebaseAuth()?.currentUser;
       if (!active || !active.email) {
         throw new Error('You must be signed in with an email account to change your password.');
       }
@@ -408,7 +449,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteAccount = useCallback(async (currentPassword?: string): Promise<void> => {
-    const active = firebaseAuth?.currentUser;
+    const active = getFirebaseAuth()?.currentUser;
     if (!active) {
       throw new Error('You must be signed in to delete your account.');
     }
@@ -428,7 +469,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await reauthenticateWithCredential(active, credential);
       }
 
-      // Refresh token after re-authentication so backend recent-login check succeeds
       await active.getIdToken(true);
       await deleteAccountOnServer().catch(() => {
         // Continue client Firestore & Auth cleanup even if server IAM is absent
@@ -450,7 +490,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       profile,
       authReady,
-      isConfigured: isFirebaseConfigured,
+      isConfigured,
+      missingEnvKeys,
       isAuthenticated: Boolean(user),
       isEmailVerified: Boolean(user?.emailVerified),
       loginWithEmail,
@@ -472,6 +513,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       profile,
       authReady,
+      isConfigured,
+      missingEnvKeys,
       loginWithEmail,
       signupWithEmail,
       loginWithGoogle,

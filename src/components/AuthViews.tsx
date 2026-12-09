@@ -55,6 +55,7 @@ export function AuthViews({
   const {
     user,
     isConfigured,
+    missingEnvKeys,
     isEmailVerified,
     loginWithEmail,
     signupWithEmail,
@@ -442,7 +443,14 @@ export function AuthViews({
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <div>
-                  Firebase Authentication environment variables (<code>VITE_FIREBASE_*</code>) are not configured yet. Set them in your environment configuration and rebuild.
+                  <p className="font-semibold">
+                    Firebase Authentication environment variables (<code>VITE_FIREBASE_*</code>) are missing or incomplete.
+                  </p>
+                  {missingEnvKeys.length > 0 && (
+                    <p className="mt-1">
+                      Missing: <code>{missingEnvKeys.join(', ')}</code>. Add them to <code>.env.local</code> (or runtime/build environment variables) and restart the server.
+                    </p>
+                  )}
                 </div>
               </div>
             )}

@@ -8,46 +8,126 @@ import {
 } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 
-function readEnv(key: string): string {
-  const env = (import.meta as unknown as { env?: Record<string, unknown> }).env;
-  const raw = env?.[key];
-  return typeof raw === 'string' ? raw.trim() : '';
+export interface FirebaseClientConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket: string;
+  messagingSenderId: string;
+  appId: string;
+  databaseId?: string;
 }
 
-const firebaseConfig = {
-  apiKey: readEnv('VITE_FIREBASE_API_KEY'),
-  authDomain: readEnv('VITE_FIREBASE_AUTH_DOMAIN'),
-  projectId: readEnv('VITE_FIREBASE_PROJECT_ID'),
-  storageBucket: readEnv('VITE_FIREBASE_STORAGE_BUCKET'),
-  messagingSenderId: readEnv('VITE_FIREBASE_MESSAGING_SENDER_ID'),
-  appId: readEnv('VITE_FIREBASE_APP_ID'),
+function cleanConfigValue(raw: unknown, placeholders: string[]): string {
+  const value = typeof raw === 'string' ? raw.trim() : '';
+  if (!value || placeholders.includes(value)) {
+    return '';
+  }
+  return value;
+}
+
+// Direct static import.meta.env accesses guarantee Vite inlines each variable in production builds
+const buildTimeConfig: FirebaseClientConfig = {
+  apiKey: cleanConfigValue(import.meta.env.VITE_FIREBASE_API_KEY, ['MY_FIREBASE_API_KEY']),
+  authDomain: cleanConfigValue(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, [
+    'MY_FIREBASE_PROJECT_ID.firebaseapp.com',
+  ]),
+  projectId: cleanConfigValue(import.meta.env.VITE_FIREBASE_PROJECT_ID, ['MY_FIREBASE_PROJECT_ID']),
+  storageBucket: cleanConfigValue(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET, [
+    'MY_FIREBASE_PROJECT_ID.firebasestorage.app',
+  ]),
+  messagingSenderId: cleanConfigValue(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID, [
+    'MY_FIREBASE_MESSAGING_SENDER_ID',
+  ]),
+  appId: cleanEnvId(import.meta.env.VITE_FIREBASE_APP_ID, ['MY_FIREBASE_APP_ID']),
+  databaseId: cleanConfigValue(import.meta.env.VITE_FIREBASE_DATABASE_ID, []),
 };
 
-const databaseId = readEnv('VITE_FIREBASE_DATABASE_ID');
+function cleanEnvId(raw: unknown, placeholders: string[]): string {
+  return cleanConfigValue(raw, placeholders);
+}
 
-export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey &&
-    firebaseConfig.apiKey !== 'MY_FIREBASE_API_KEY' &&
-    firebaseConfig.authDomain &&
-    firebaseConfig.projectId &&
-    firebaseConfig.projectId !== 'MY_FIREBASE_PROJECT_ID' &&
-    firebaseConfig.appId,
-);
+export function getMissingFirebaseEnvVars(cfg: Partial<FirebaseClientConfig>): string[] {
+  const missing: string[] = [];
+  if (!cfg.apiKey) missing.push('VITE_FIREBASE_API_KEY');
+  if (!cfg.authDomain) missing.push('VITE_FIREBASE_AUTH_DOMAIN');
+  if (!cfg.projectId) missing.push('VITE_FIREBASE_PROJECT_ID');
+  if (!cfg.storageBucket) missing.push('VITE_FIREBASE_STORAGE_BUCKET');
+  if (!cfg.messagingSenderId) missing.push('VITE_FIREBASE_MESSAGING_SENDER_ID');
+  if (!cfg.appId) missing.push('VITE_FIREBASE_APP_ID');
+  return missing;
+}
 
 let appInstance: FirebaseApp | null = null;
 let authInstance: Auth | null = null;
 let dbInstance: Firestore | null = null;
 let persistencePromise: Promise<void> | null = null;
+let missingEnvKeys: string[] = getMissingFirebaseEnvVars(buildTimeConfig);
 
-if (isFirebaseConfigured) {
-  appInstance = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-  authInstance = getAuth(appInstance);
-  dbInstance =
-    databaseId && databaseId !== '(default)'
-      ? getFirestore(appInstance, databaseId)
-      : getFirestore(appInstance);
+export function initializeFirebaseWithConfig(cfg: FirebaseClientConfig): boolean {
+  const sanitized: FirebaseClientConfig = {
+    apiKey: cleanConfigValue(cfg.apiKey, ['MY_FIREBASE_API_KEY']),
+    authDomain: cleanConfigValue(cfg.authDomain, ['MY_FIREBASE_PROJECT_ID.firebaseapp.com']),
+    projectId: cleanConfigValue(cfg.projectId, ['MY_FIREBASE_PROJECT_ID']),
+    storageBucket: cleanConfigValue(cfg.storageBucket, ['MY_FIREBASE_PROJECT_ID.firebasestorage.app']),
+    messagingSenderId: cleanConfigValue(cfg.messagingSenderId, ['MY_FIREBASE_MESSAGING_SENDER_ID']),
+    appId: cleanConfigValue(cfg.appId, ['MY_FIREBASE_APP_ID']),
+    databaseId: cleanConfigValue(cfg.databaseId, []),
+  };
+
+  missingEnvKeys = getMissingFirebaseEnvVars(sanitized);
+  if (missingEnvKeys.length > 0) {
+    return false;
+  }
+
+  if (!appInstance) {
+    appInstance =
+      getApps().length > 0
+        ? getApp()
+        : initializeApp({
+            apiKey: sanitized.apiKey,
+            authDomain: sanitized.authDomain,
+            projectId: sanitized.projectId,
+            storageBucket: sanitized.storageBucket,
+            messagingSenderId: sanitized.messagingSenderId,
+            appId: sanitized.appId,
+          });
+  }
+
+  if (!authInstance) {
+    authInstance = getAuth(appInstance);
+  }
+
+  if (!dbInstance) {
+    dbInstance =
+      sanitized.databaseId && sanitized.databaseId !== '(default)'
+        ? getFirestore(appInstance, sanitized.databaseId)
+        : getFirestore(appInstance);
+  }
+
+  return true;
 }
 
+// Initialize once immediately when Vite env vars are available
+initializeFirebaseWithConfig(buildTimeConfig);
+
+export function isFirebaseReady(): boolean {
+  return Boolean(appInstance && authInstance);
+}
+
+export function getFirebaseAuth(): Auth | null {
+  return authInstance;
+}
+
+export function getFirestoreDb(): Firestore | null {
+  return dbInstance;
+}
+
+export function getMissingEnvKeys(): string[] {
+  return [...missingEnvKeys];
+}
+
+export const isFirebaseConfigured = isFirebaseReady();
 export const firebaseApp = appInstance;
 export const firebaseAuth = authInstance;
 export const firestoreDb = dbInstance;
@@ -89,7 +169,7 @@ export function mapFirebaseAuthError(error: unknown): string {
     case 'auth/popup-blocked':
       return 'The sign-in popup was blocked by your browser. Allow popups for this site and try again.';
     case 'auth/unauthorized-domain':
-      return 'This preview domain is not yet authorized in Firebase Authentication. Add it under Firebase Console > Authentication > Settings > Authorized domains.';
+      return 'This domain is not yet authorized in Firebase Authentication. Add it under Firebase Console > Authentication > Settings > Authorized domains.';
     case 'auth/requires-recent-login':
       return 'For your security, please confirm your recent sign-in before completing this sensitive action.';
     case 'auth/expired-action-code':
@@ -98,6 +178,8 @@ export function mapFirebaseAuthError(error: unknown): string {
       return 'This verification or password-reset link is invalid or has already been used.';
     case 'auth/operation-not-allowed':
       return 'This sign-in method is not enabled in Firebase Authentication. Enable it in Firebase Console > Authentication > Sign-in method.';
+    case 'auth/invalid-api-key':
+      return 'The configured VITE_FIREBASE_API_KEY is invalid. Check your Firebase project Web App configuration.';
     default:
       return 'Authentication could not be completed. Please try again.';
   }
