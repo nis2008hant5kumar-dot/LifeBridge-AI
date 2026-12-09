@@ -82,10 +82,10 @@ export function PrivacyAndSafetyView() {
           </div>
           <div>
             <h2 className="font-display font-semibold text-slate-900 dark:text-white">
-              Opt-In Browser Persistence & Deletion
+              Opt-In Account & Browser Persistence & Deletion
             </h2>
             <p className="mt-1">
-              Saved Reports are stored strictly in your own browser&apos;s localStorage and only after you explicitly opt in. You can delete individual reports or wipe all saved data at any time from Saved Reports.
+              Authentication uses Firebase Authentication with verified email access. Minimal profile data (name, email, language preference) is stored per account. Saved Reports are strictly opt-in, scoped to your verified user ID, and wiped locally on sign-out. You can delete individual reports or permanently delete your account at any time.
             </p>
           </div>
           <div>

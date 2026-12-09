@@ -75,6 +75,7 @@ export const UI_COPY: Record<
       how_it_works: string;
       privacy: string;
       settings: string;
+      profile: string;
     };
   }
 > = {
@@ -97,6 +98,7 @@ export const UI_COPY: Record<
       how_it_works: 'How It Works',
       privacy: 'Privacy and Safety',
       settings: 'Settings and Accessibility',
+      profile: 'My Profile',
     },
   },
   hi: {
@@ -118,6 +120,7 @@ export const UI_COPY: Record<
       how_it_works: 'यह कैसे काम करता है',
       privacy: 'गोपनीयता और सुरक्षा',
       settings: 'सेटिंग्स और सुगम्यता',
+      profile: 'मेरी प्रोफ़ाइल',
     },
   },
 };

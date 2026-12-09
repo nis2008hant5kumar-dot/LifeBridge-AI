@@ -159,6 +159,23 @@ export type NavSection =
   | 'saved'
   | 'how_it_works'
   | 'privacy'
-  | 'settings';
+  | 'settings'
+  | 'profile';
+
+export type AuthRoute =
+  | 'login'
+  | 'signup'
+  | 'forgot-password'
+  | 'reset-password'
+  | 'verify-email';
+
+export interface UserProfileSummary {
+  uid: string;
+  email: string;
+  displayName: string;
+  emailVerified: boolean;
+  authProvider: 'password' | 'google.com';
+  photoURL: string | null;
+}
 
 export type TextScale = 'standard' | 'large' | 'xlarge';

@@ -1,0 +1,150 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'preferredLanguage',
+          'authProvider',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'preferredLanguage',
+          'authProvider',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == userId && data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.preferredLanguage in ['en', 'hi'] &&
+        data.authProvider in ['password', 'google.com'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedReport(data, userId, reportId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerUid',
+          'title',
+          'category',
+          'language',
+          'overallConfidence',
+          'reportPayload',
+          'savedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerUid',
+          'title',
+          'category',
+          'language',
+          'overallConfidence',
+          'reportPayload',
+          'savedAt'
+        ]) &&
+        data.id is string && data.id == reportId && isValidId(data.id) &&
+        data.ownerUid is string && data.ownerUid == userId && data.ownerUid == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.category in [
+          'emergency',
+          'public_notice',
+          'government_document',
+          'health_information',
+          'education',
+          'community_issue',
+          'general'
+        ] &&
+        data.language in ['en', 'hi'] &&
+        data.overallConfidence in ['high', 'medium', 'low'] &&
+        data.reportPayload is map &&
+        data.savedAt is timestamp;
+    }
+
+    // Minimal user profile — isolated strictly to the owning verified user
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().authProvider == existing().authProvider &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'email',
+          'preferredLanguage',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Opt-in saved reports subcollection — strictly owner-only
+      match /savedReports/{reportId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(reportId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.ownerUid == request.auth.uid;
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(reportId) &&
+          isValidSavedReport(incoming(), userId, reportId) &&
+          incoming().savedAt == request.time;
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(reportId) &&
+          isValidSavedReport(incoming(), userId, reportId) &&
+          incoming().id == existing().id &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().savedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'language',
+            'reportPayload',
+            'savedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(reportId);
+      }
+    }
+  }
+}

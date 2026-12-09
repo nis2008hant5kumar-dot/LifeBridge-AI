@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Minimal authenticated user profile storing display preferences without unnecessary personal data.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "maxLength": 254
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "hi"],
+          "description": "Preferred UI and report language."
+        },
+        "authProvider": {
+          "type": "string",
+          "enum": ["password", "google.com"],
+          "description": "Primary authentication provider."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "preferredLanguage", "authProvider", "createdAt", "updatedAt"]
+    },
+    "SavedReport": {
+      "title": "SavedReport",
+      "description": "User-scoped saved LifeBridge AI report stored only when explicitly opted in by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Report request identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the report owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Short summary report title.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "emergency",
+            "public_notice",
+            "government_document",
+            "health_information",
+            "education",
+            "community_issue",
+            "general"
+          ],
+          "description": "Categorized report type."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "hi"],
+          "description": "Report language."
+        },
+        "overallConfidence": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "description": "Verification confidence level."
+        },
+        "reportPayload": {
+          "type": "object",
+          "description": "Structured verified report object."
+        },
+        "savedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server save timestamp."
+        }
+      },
+      "required": ["id", "ownerUid", "title", "category", "language", "overallConfidence", "reportPayload", "savedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private minimal user profile strictly readable and writable only by the owning verified user."
+    },
+    "/users/{userId}/savedReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SavedReport" },
+      "description": "Private saved LifeBridge AI reports scoped exclusively to the owning verified user."
+    }
+  }
+}

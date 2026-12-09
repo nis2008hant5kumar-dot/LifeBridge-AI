@@ -19,6 +19,14 @@ export class ApiClientError extends Error {
   }
 }
 
+type AuthTokenProvider = (forceRefresh?: boolean) => Promise<string | null>;
+
+let authTokenProvider: AuthTokenProvider | null = null;
+
+export function setAuthTokenProvider(provider: AuthTokenProvider | null): void {
+  authTokenProvider = provider;
+}
+
 export function getApiBaseUrl(): string {
   const env = (import.meta as unknown as { env?: Record<string, unknown> }).env;
   const configured = env?.VITE_API_BASE_URL;
@@ -35,15 +43,24 @@ export function buildApiUrl(path: string): string {
 
 async function requestJson<T>(
   path: string,
-  init: RequestInit & { timeoutMs?: number } = {},
+  init: RequestInit & { timeoutMs?: number; requiresAuth?: boolean } = {},
 ): Promise<T> {
-  const { timeoutMs = 70000, ...fetchInit } = init;
+  const { timeoutMs = 70000, requiresAuth = true, headers: customHeaders, ...fetchInit } = init;
   const controller = new AbortController();
   const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+
+  const headers = new Headers(customHeaders);
+  if (requiresAuth && authTokenProvider && !headers.has('Authorization')) {
+    const token = await authTokenProvider(false);
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+  }
 
   try {
     const response = await fetch(buildApiUrl(path), {
       ...fetchInit,
+      headers,
       signal: controller.signal,
     });
 
@@ -61,6 +78,10 @@ async function requestJson<T>(
       const serverMessage =
         parsed && typeof parsed.error === 'string' && parsed.error.trim().length > 0
           ? parsed.error
+          : response.status === 401
+          ? 'Please sign in to access this feature.'
+          : response.status === 403
+          ? 'You do not have permission for this action, or your email is not yet verified.'
           : response.status === 504
           ? 'The request timed out at the server gateway. Try a shorter input or retry shortly.'
           : response.status === 502 || response.status === 503
@@ -111,6 +132,7 @@ export async function fetchHealth(): Promise<HealthStatus> {
   return requestJson<HealthStatus>('/api/health', {
     method: 'GET',
     timeoutMs: 10000,
+    requiresAuth: false,
   });
 }
 
@@ -174,5 +196,41 @@ export async function translateReportRequest(params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
     timeoutMs: 70000,
+  });
+}
+
+export async function fetchAccountSession(): Promise<{
+  requestId: string;
+  user: {
+    uid: string;
+    email: string | null;
+    emailVerified: boolean;
+    displayName: string | null;
+    authProvider: string | null;
+    preferredLanguage: SupportedLanguage;
+  };
+}> {
+  return requestJson('/api/account/me', {
+    method: 'GET',
+    timeoutMs: 10000,
+  });
+}
+
+export async function updateAccountProfileOnServer(params: {
+  displayName: string;
+  preferredLanguage: SupportedLanguage;
+}): Promise<{ syncedToServerStore: boolean }> {
+  return requestJson('/api/account/profile', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+    timeoutMs: 15000,
+  });
+}
+
+export async function deleteAccountOnServer(): Promise<{ serverDataRemoved: boolean }> {
+  return requestJson('/api/account/me', {
+    method: 'DELETE',
+    timeoutMs: 15000,
   });
 }

@@ -7,10 +7,11 @@ import {
   Lock,
   Settings,
   ShieldCheck,
+  User,
   X,
 } from 'lucide-react';
 import { UI_COPY } from '../data/demoScenarios';
-import type { NavSection, SupportedLanguage } from '../types/lifebridge';
+import type { NavSection, SupportedLanguage, UserProfileSummary } from '../types/lifebridge';
 
 interface SidebarProps {
   activeSection: NavSection;
@@ -20,6 +21,7 @@ interface SidebarProps {
   savedCount: number;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  profile: UserProfileSummary | null;
 }
 
 const NAV_ITEMS: Array<{
@@ -36,6 +38,7 @@ const NAV_ITEMS: Array<{
   { id: 'how_it_works', key: 'how_it_works', icon: HelpCircle },
   { id: 'privacy', key: 'privacy', icon: Lock },
   { id: 'settings', key: 'settings', icon: Settings },
+  { id: 'profile', key: 'profile', icon: User },
 ];
 
 export function Sidebar({
@@ -46,6 +49,7 @@ export function Sidebar({
   savedCount,
   mobileOpen,
   onCloseMobile,
+  profile,
 }: SidebarProps) {
   const copy = UI_COPY[language];
 
@@ -117,9 +121,40 @@ export function Sidebar({
         </nav>
       </div>
 
-      <div className="mt-6 border-t border-slate-200 pt-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-400">
-        <p className="font-medium text-slate-800 dark:text-slate-200">{copy.tagline}</p>
-        <p className="mt-1">{copy.disclaimer}</p>
+      <div className="mt-6 space-y-3 border-t border-slate-200 pt-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-400">
+        {profile && (
+          <button
+            type="button"
+            onClick={() => handleSelect('profile')}
+            className="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-left transition-colors hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-800"
+          >
+            {profile.photoURL ? (
+              <img
+                src={profile.photoURL}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="h-7 w-7 shrink-0 rounded-full object-cover"
+              />
+            ) : (
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white dark:bg-sky-500 dark:text-slate-950">
+                {profile.displayName.charAt(0).toUpperCase()}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                {profile.displayName}
+              </p>
+              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                {profile.email}
+              </p>
+            </div>
+          </button>
+        )}
+
+        <div>
+          <p className="font-medium text-slate-800 dark:text-slate-200">{copy.tagline}</p>
+          <p className="mt-1">{copy.disclaimer}</p>
+        </div>
       </div>
     </div>
   );

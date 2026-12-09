@@ -129,10 +129,14 @@ export function saveOptInPreference(enabled: boolean): void {
   }
 }
 
-export function loadSavedReports(): SavedReportEntry[] {
+function getSavedReportsStorageKey(uid?: string): string {
+  return uid ? `${SAVED_REPORTS_KEY}_${uid}` : SAVED_REPORTS_KEY;
+}
+
+export function loadSavedReports(uid?: string): SavedReportEntry[] {
   try {
     if (!loadSaveOptIn()) return [];
-    const raw = localStorage.getItem(SAVED_REPORTS_KEY);
+    const raw = localStorage.getItem(getSavedReportsStorageKey(uid));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -141,16 +145,19 @@ export function loadSavedReports(): SavedReportEntry[] {
   }
 }
 
-export function persistSavedReports(entries: SavedReportEntry[]): void {
+export function persistSavedReports(entries: SavedReportEntry[], uid?: string): void {
   try {
-    localStorage.setItem(SAVED_REPORTS_KEY, JSON.stringify(entries));
+    localStorage.setItem(getSavedReportsStorageKey(uid), JSON.stringify(entries));
   } catch {
     // ignore
   }
 }
 
-export function clearAllSavedReports(): void {
+export function clearAllSavedReports(uid?: string): void {
   try {
+    if (uid) {
+      localStorage.removeItem(getSavedReportsStorageKey(uid));
+    }
     localStorage.removeItem(SAVED_REPORTS_KEY);
   } catch {
     // ignore

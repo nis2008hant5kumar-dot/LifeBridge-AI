@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiApp } from '../server/src/app.js';
+import * as firebaseAdminLib from '../server/src/lib/firebaseAdmin.js';
 import { GeminiServiceError, analyzeTextWithGemini } from '../server/src/services/gemini.service.js';
 
 vi.mock('../server/src/services/gemini.service.js', async (importOriginal) => {
@@ -12,16 +13,40 @@ vi.mock('../server/src/services/gemini.service.js', async (importOriginal) => {
   };
 });
 
+vi.mock('../server/src/lib/firebaseAdmin.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/src/lib/firebaseAdmin.js')>();
+  return {
+    ...actual,
+    getFirebaseProjectId: vi.fn(() => 'lifebridge-ai-test'),
+    verifyFirebaseIdToken: vi.fn(),
+    getOptionalAdminFirestore: vi.fn(() => null),
+  };
+});
+
 const mockedAnalyze = vi.mocked(analyzeTextWithGemini);
+const mockedVerifyToken = vi.mocked(firebaseAdminLib.verifyFirebaseIdToken);
+
+function mockVerifiedUser(overrides: Partial<firebaseAdminLib.VerifiedTokenIdentity> = {}) {
+  mockedVerifyToken.mockResolvedValue({
+    uid: 'user_123',
+    email: 'alex@example.com',
+    emailVerified: true,
+    name: 'Alex Rivera',
+    signInProvider: 'password',
+    authTime: Math.floor(Date.now() / 1000),
+    ...overrides,
+  });
+}
 
 describe('LifeBridge AI Express API', () => {
   const app = createApiApp();
 
   beforeEach(() => {
     mockedAnalyze.mockReset();
+    mockedVerifyToken.mockReset();
   });
 
-  it('GET /api/health returns service status, iframe-safe CSP, and requestId without leaking secrets', async () => {
+  it('GET /api/health returns public status, iframe-safe CSP, and requestId without leaking secrets', async () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
@@ -29,12 +54,61 @@ describe('LifeBridge AI Express API', () => {
     expect(res.body.requestId).toBeTruthy();
     expect(res.headers['x-frame-options']).toBeUndefined();
     expect(res.headers['content-security-policy']).toContain('https://aistudio.google.com');
+    expect(res.headers['content-security-policy']).toContain('https://identitytoolkit.googleapis.com');
     expect(JSON.stringify(res.body)).not.toContain('GEMINI_API_KEY');
   });
 
-  it('POST /api/analyze rejects too-short text input with 400 and requestId', async () => {
+  it('rejects unauthenticated requests to protected endpoints with 401 AUTH_REQUIRED', async () => {
+    const analyzeRes = await request(app)
+      .post('/api/analyze')
+      .send({ text: 'Valid notice text that needs authentication.', inputType: 'text' });
+    expect(analyzeRes.status).toBe(401);
+    expect(analyzeRes.body.code).toBe('AUTH_REQUIRED');
+
+    const accountRes = await request(app).get('/api/account/me');
+    expect(accountRes.status).toBe(401);
+    expect(accountRes.body.code).toBe('AUTH_REQUIRED');
+
+    const reportsRes = await request(app).get('/api/reports');
+    expect(reportsRes.status).toBe(401);
+    expect(reportsRes.body.code).toBe('AUTH_REQUIRED');
+  });
+
+  it('rejects invalid and expired tokens with 401', async () => {
+    mockedVerifyToken.mockRejectedValueOnce(new Error('invalid signature'));
+    const invalidRes = await request(app)
+      .get('/api/account/me')
+      .set('Authorization', 'Bearer bad-token-value');
+    expect(invalidRes.status).toBe(401);
+    expect(invalidRes.body.code).toBe('AUTH_INVALID_TOKEN');
+
+    mockedVerifyToken.mockRejectedValueOnce(
+      Object.assign(new Error('Token expired'), { code: 'auth/id-token-expired' }),
+    );
+    const expiredRes = await request(app)
+      .get('/api/account/me')
+      .set('Authorization', 'Bearer expired-token-value');
+    expect(expiredRes.status).toBe(401);
+    expect(expiredRes.body.code).toBe('AUTH_TOKEN_EXPIRED');
+  });
+
+  it('blocks unverified email users from analysis and report endpoints with 403 EMAIL_NOT_VERIFIED', async () => {
+    mockVerifiedUser({ emailVerified: false });
+
     const res = await request(app)
       .post('/api/analyze')
+      .set('Authorization', 'Bearer valid-unverified-token')
+      .send({ text: 'Public notice text for unverified check.', inputType: 'text' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('EMAIL_NOT_VERIFIED');
+  });
+
+  it('POST /api/analyze rejects too-short text input with 400 and requestId when authenticated', async () => {
+    mockVerifiedUser();
+    const res = await request(app)
+      .post('/api/analyze')
+      .set('Authorization', 'Bearer valid-token')
       .send({ text: 'short', inputType: 'text', language: 'en' });
 
     expect(res.status).toBe(400);
@@ -42,7 +116,8 @@ describe('LifeBridge AI Express API', () => {
     expect(res.body.requestId).toBeTruthy();
   });
 
-  it('POST /api/analyze completes end-to-end analysis with mocked Gemini response', async () => {
+  it('POST /api/analyze completes end-to-end analysis with verified auth and mocked Gemini response', async () => {
+    mockVerifiedUser();
     const sampleNotice =
       'Horizon Valley College Notice: Bring your Government-issued Photo ID to Block B, Room 204 before May 6, 2026.';
 
@@ -111,6 +186,7 @@ describe('LifeBridge AI Express API', () => {
 
     const res = await request(app)
       .post('/api/analyze')
+      .set('Authorization', 'Bearer valid-token')
       .send({ text: sampleNotice, inputType: 'text', language: 'en' });
 
     expect(res.status).toBe(200);
@@ -123,24 +199,28 @@ describe('LifeBridge AI Express API', () => {
   });
 
   it('POST /api/analyze propagates Gemini timeouts (504) and malformed output (502) safely', async () => {
+    mockVerifiedUser();
     mockedAnalyze.mockRejectedValueOnce(
       new GeminiServiceError('Gemini analysis timed out.', 504, 'GEMINI_TIMEOUT'),
     );
 
     const timeoutRes = await request(app)
       .post('/api/analyze')
+      .set('Authorization', 'Bearer valid-token')
       .send({ text: 'Valid length notice for testing timeout behavior in Express.', inputType: 'text' });
 
     expect(timeoutRes.status).toBe(504);
     expect(timeoutRes.body.code).toBe('GEMINI_TIMEOUT');
     expect(timeoutRes.body.requestId).toBeTruthy();
 
+    mockVerifiedUser();
     mockedAnalyze.mockRejectedValueOnce(
       new GeminiServiceError('Gemini returned malformed JSON.', 502, 'GEMINI_MALFORMED_JSON'),
     );
 
     const malformedRes = await request(app)
       .post('/api/analyze')
+      .set('Authorization', 'Bearer valid-token')
       .send({ text: 'Valid length notice for testing malformed JSON error response.', inputType: 'text' });
 
     expect(malformedRes.status).toBe(502);
@@ -148,9 +228,11 @@ describe('LifeBridge AI Express API', () => {
   });
 
   it('POST /api/analyze rejects unsupported binary uploads with 415', async () => {
+    mockVerifiedUser();
     const badBinary = Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]); // MZ executable header
     const res = await request(app)
       .post('/api/analyze')
+      .set('Authorization', 'Bearer valid-token')
       .field('inputType', 'image')
       .attach('file', badBinary, { filename: 'payload.png', contentType: 'image/png' });
 
@@ -160,8 +242,10 @@ describe('LifeBridge AI Express API', () => {
   });
 
   it('POST /api/verify checks claims and returns deterministic verification summary', async () => {
+    mockVerifiedUser();
     const res = await request(app)
       .post('/api/verify')
+      .set('Authorization', 'Bearer valid-token')
       .send({
         sourceText: 'Road closed on Oakridge Underpass after heavy rain.',
         enableExternalVerification: false,
@@ -193,6 +277,46 @@ describe('LifeBridge AI Express API', () => {
     expect(res.status).toBe(200);
     expect(res.body.verificationSummary.verifiedCount).toBe(0);
     expect(res.body.analysis.overallConfidence).toBe('medium');
+  });
+
+  it('enforces server-side ownership checks and recent-login gate on account & report endpoints', async () => {
+    mockVerifiedUser({ uid: 'user_123' });
+    const meRes = await request(app)
+      .get('/api/account/me')
+      .set('Authorization', 'Bearer valid-token');
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.user.uid).toBe('user_123');
+
+    mockVerifiedUser({ uid: 'user_123' });
+    const crossProfileRes = await request(app)
+      .patch('/api/account/profile')
+      .set('Authorization', 'Bearer valid-token')
+      .send({ uid: 'another_user', displayName: 'Spoofed Name', preferredLanguage: 'en' });
+    expect(crossProfileRes.status).toBe(403);
+    expect(crossProfileRes.body.code).toBe('FORBIDDEN');
+
+    mockVerifiedUser({ uid: 'user_123' });
+    const crossReportRes = await request(app)
+      .get('/api/reports?userId=another_user')
+      .set('Authorization', 'Bearer valid-token');
+    expect(crossReportRes.status).toBe(403);
+    expect(crossReportRes.body.code).toBe('FORBIDDEN');
+
+    // Stale authTime should require recent login before account deletion
+    mockVerifiedUser({ uid: 'user_123', authTime: Math.floor(Date.now() / 1000) - 900 });
+    const staleDeleteRes = await request(app)
+      .delete('/api/account/me')
+      .set('Authorization', 'Bearer valid-token');
+    expect(staleDeleteRes.status).toBe(403);
+    expect(staleDeleteRes.body.code).toBe('RECENT_LOGIN_REQUIRED');
+
+    // Fresh authTime succeeds for owner
+    mockVerifiedUser({ uid: 'user_123', authTime: Math.floor(Date.now() / 1000) });
+    const freshDeleteRes = await request(app)
+      .delete('/api/account/me')
+      .set('Authorization', 'Bearer valid-token');
+    expect(freshDeleteRes.status).toBe(200);
+    expect(freshDeleteRes.body.uid).toBe('user_123');
   });
 
   it('allows AI Studio .run.app preview origins and blocks untrusted third-party CORS origins', async () => {

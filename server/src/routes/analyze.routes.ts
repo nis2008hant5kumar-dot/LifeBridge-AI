@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
+import { requireFirebaseAuth, requireVerifiedEmail } from '../middleware/auth.js';
 import { memoryUpload } from '../middleware/security.js';
 import {
   AnalyzeTextRequestSchema,
@@ -41,7 +42,12 @@ function isExternalVerificationAllowed(requested: boolean): boolean {
   return requested && process.env.ENABLE_EXTERNAL_VERIFICATION === 'true';
 }
 
-analyzeRouter.post('/analyze', maybeUploadMiddleware, async (req, res, next) => {
+analyzeRouter.post(
+  '/analyze',
+  requireFirebaseAuth,
+  requireVerifiedEmail,
+  maybeUploadMiddleware,
+  async (req, res, next) => {
   const requestId = req.requestId || 'unknown';
   try {
     const isMultipart = Boolean(req.file || (req.headers['content-type'] || '').includes('multipart/form-data'));
@@ -192,7 +198,11 @@ analyzeRouter.post('/analyze', maybeUploadMiddleware, async (req, res, next) => 
   }
 });
 
-analyzeRouter.post('/verify', async (req, res, next) => {
+analyzeRouter.post(
+  '/verify',
+  requireFirebaseAuth,
+  requireVerifiedEmail,
+  async (req, res, next) => {
   const requestId = req.requestId || 'unknown';
   try {
     const parsed = VerifyRequestSchema.safeParse(req.body);
@@ -245,7 +255,11 @@ analyzeRouter.post('/verify', async (req, res, next) => {
   }
 });
 
-analyzeRouter.post('/translate', async (req, res, next) => {
+analyzeRouter.post(
+  '/translate',
+  requireFirebaseAuth,
+  requireVerifiedEmail,
+  async (req, res, next) => {
   const requestId = req.requestId || 'unknown';
   try {
     const parsed = TranslateRequestSchema.safeParse(req.body);

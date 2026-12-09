@@ -3,11 +3,14 @@ import {
   ApiClientError,
   analyzeTextRequest,
   buildApiUrl,
+  fetchAccountSession,
   fetchHealth,
+  setAuthTokenProvider,
 } from '../src/utils/apiClient.js';
 
 describe('LifeBridge AI frontend apiClient', () => {
   afterEach(() => {
+    setAuthTokenProvider(null);
     vi.unstubAllGlobals();
   });
 
@@ -16,7 +19,10 @@ describe('LifeBridge AI frontend apiClient', () => {
     expect(buildApiUrl('api/health')).toBe('/api/health');
   });
 
-  it('parses valid JSON responses from /api/health', async () => {
+  it('parses valid JSON responses from /api/health without attaching auth tokens', async () => {
+    const tokenSpy = vi.fn().mockResolvedValue('secret-id-token');
+    setAuthTokenProvider(tokenSpy);
+
     const mockFetch = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -36,7 +42,36 @@ describe('LifeBridge AI frontend apiClient', () => {
     const health = await fetchHealth();
     expect(health.status).toBe('ok');
     expect(health.modelConfigured).toBe(true);
+    expect(tokenSpy).not.toHaveBeenCalled();
     expect(mockFetch).toHaveBeenCalledWith('/api/health', expect.objectContaining({ method: 'GET' }));
+  });
+
+  it('attaches Bearer ID token from auth provider on protected endpoints', async () => {
+    setAuthTokenProvider(async () => 'firebase-jwt-token');
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          requestId: 'req-acct',
+          user: {
+            uid: 'user_1',
+            email: 'alex@example.com',
+            emailVerified: true,
+            displayName: 'Alex',
+            authProvider: 'password',
+            preferredLanguage: 'en',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', mockFetch);
+
+    const session = await fetchAccountSession();
+    expect(session.user.uid).toBe('user_1');
+
+    const [, initArg] = mockFetch.mock.calls[0] as [string, RequestInit];
+    const headers = initArg.headers as Headers;
+    expect(headers.get('Authorization')).toBe('Bearer firebase-jwt-token');
   });
 
   it('handles non-JSON 502/504 gateway HTML pages with clear ApiClientError messages', async () => {

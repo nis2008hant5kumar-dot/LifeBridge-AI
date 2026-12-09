@@ -50,12 +50,33 @@ export function createSecurityHeadersMiddleware() {
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: isProd
-          ? ["'self'", "'unsafe-inline'"]
-          : ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+          ? ["'self'", "'unsafe-inline'", 'https://apis.google.com']
+          : ["'self'", "'unsafe-inline'", "'unsafe-eval'", 'https://apis.google.com'],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-        imgSrc: ["'self'", 'data:', 'blob:'],
-        connectSrc: isProd ? ["'self'"] : ["'self'", 'ws:', 'wss:'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://lh3.googleusercontent.com'],
+        connectSrc: isProd
+          ? [
+              "'self'",
+              'https://identitytoolkit.googleapis.com',
+              'https://securetoken.googleapis.com',
+              'https://www.googleapis.com',
+              'https://firestore.googleapis.com',
+              'https://apis.google.com',
+              'wss://*.firebaseio.com',
+            ]
+          : [
+              "'self'",
+              'ws:',
+              'wss:',
+              'https://identitytoolkit.googleapis.com',
+              'https://securetoken.googleapis.com',
+              'https://www.googleapis.com',
+              'https://firestore.googleapis.com',
+              'https://apis.google.com',
+              'wss://*.firebaseio.com',
+            ],
+        frameSrc: ["'self'", 'https://*.firebaseapp.com', 'https://accounts.google.com'],
         frameAncestors,
         upgradeInsecureRequests: isProd ? [] : null,
       },
@@ -120,8 +141,8 @@ export function createCorsMiddleware() {
     if (isAllowed) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
       if (req.method === 'OPTIONS') {
         res.status(204).end();
         return;
@@ -147,6 +168,20 @@ export const apiRateLimiter = rateLimit({
     res.status(429).json({
       error: 'Too many requests. Please wait a minute before submitting another request.',
       code: 'RATE_LIMITED',
+      requestId: req.requestId || 'unknown',
+    });
+  },
+});
+
+export const authAccountRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    res.status(429).json({
+      error: 'Too many account requests. Please wait briefly before trying again.',
+      code: 'AUTH_RATE_LIMITED',
       requestId: req.requestId || 'unknown',
     });
   },
