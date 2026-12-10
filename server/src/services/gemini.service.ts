@@ -137,7 +137,12 @@ function mapGeminiError(error: unknown): GeminiServiceError {
   const rawMessage = error instanceof Error ? error.message : String(error);
   const status = (error as { status?: unknown })?.status;
   const safeMessage = rawMessage.replace(/AIza[0-9A-Za-z_-]{10,}|AQ\.[0-9A-Za-z_-]{10,}/g, '[REDACTED]');
-  console.error('[LifeBridge Gemini Error]', { status, message: safeMessage.slice(0, 1200) });
+  console.error('[LifeBridge Gemini Error]', {
+    category: 'gemini_upstream',
+    model: getConfiguredModel(),
+    upstreamStatus: status ?? null,
+    message: safeMessage.slice(0, 1200),
+  });
 
   if (
     status === 401 ||

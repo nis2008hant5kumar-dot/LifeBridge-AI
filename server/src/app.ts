@@ -1,9 +1,9 @@
 import express from 'express';
 import {
   apiErrorHandler,
-  apiRateLimiter,
   attachRequestId,
-  authAccountRateLimiter,
+  createApiRateLimiter,
+  createAuthAccountRateLimiter,
   createCorsMiddleware,
   createSecurityHeadersMiddleware,
 } from './middleware/security.js';
@@ -63,8 +63,10 @@ export function createApiApp(): express.Express {
   app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 
   app.use('/api', healthRouter);
-  app.use('/api', authAccountRateLimiter, accountRouter);
-  app.use('/api', apiRateLimiter, analyzeRouter);
+  app.use(['/api/account', '/api/reports'], createAuthAccountRateLimiter());
+  app.use(['/api/analyze', '/api/verify', '/api/translate'], createApiRateLimiter());
+  app.use('/api', accountRouter);
+  app.use('/api', analyzeRouter);
 
   app.use('/api', (req, res) => {
     res.status(404).json({

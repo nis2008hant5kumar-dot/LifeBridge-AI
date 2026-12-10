@@ -190,37 +190,44 @@ function getClientIpKey(req: Request): string {
   return req.socket?.remoteAddress || 'anonymous';
 }
 
-export const apiRateLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 30,
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: getClientIpKey,
-  validate: false,
-  handler: (req, res) => {
-    res.status(429).json({
-      error: 'Too many requests. Please wait a minute before submitting another request.',
-      code: 'RATE_LIMITED',
-      requestId: req.requestId || 'unknown',
-    });
-  },
-});
+export function createApiRateLimiter() {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: getClientIpKey,
+    validate: false,
+    handler: (req, res) => {
+      res.status(429).json({
+        error: 'Too many requests. Please wait a minute before submitting another request.',
+        code: 'RATE_LIMITED',
+        requestId: req.requestId || 'unknown',
+      });
+    },
+  });
+}
 
-export const authAccountRateLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: getClientIpKey,
-  validate: false,
-  handler: (req, res) => {
-    res.status(429).json({
-      error: 'Too many account requests. Please wait briefly before trying again.',
-      code: 'AUTH_RATE_LIMITED',
-      requestId: req.requestId || 'unknown',
-    });
-  },
-});
+export function createAuthAccountRateLimiter() {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: getClientIpKey,
+    validate: false,
+    handler: (req, res) => {
+      res.status(429).json({
+        error: 'Too many account requests. Please wait briefly before trying again.',
+        code: 'AUTH_RATE_LIMITED',
+        requestId: req.requestId || 'unknown',
+      });
+    },
+  });
+}
+
+export const apiRateLimiter = createApiRateLimiter();
+export const authAccountRateLimiter = createAuthAccountRateLimiter();
 
 export const memoryUpload = multer({
   storage: multer.memoryStorage(),
@@ -229,6 +236,28 @@ export const memoryUpload = multer({
     files: 1,
   },
 });
+
+function logStructuredApiError(params: {
+  requestId: string;
+  req: Request;
+  category: string;
+  statusCode: number;
+  code: string;
+  rawMessage?: string;
+}): void {
+  const safeMessage = (params.rawMessage || '')
+    .replace(/AIza[0-9A-Za-z_-]{10,}|AQ\.[0-9A-Za-z_-]{10,}|Bearer\s+\S+/gi, '[REDACTED]')
+    .slice(0, 400);
+  console.error('[LifeBridge API Error]', {
+    requestId: params.requestId,
+    method: params.req.method,
+    path: params.req.path,
+    category: params.category,
+    statusCode: params.statusCode,
+    code: params.code,
+    ...(safeMessage ? { message: safeMessage } : {}),
+  });
+}
 
 export function apiErrorHandler(
   err: unknown,
@@ -240,6 +269,13 @@ export function apiErrorHandler(
 
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
+      logStructuredApiError({
+        requestId,
+        req,
+        category: 'upload_validation',
+        statusCode: 413,
+        code: 'FILE_TOO_LARGE',
+      });
       res.status(413).json({
         error: `Uploaded file exceeds the maximum allowed limit of ${Math.round(
           getMaxUploadBytes() / (1024 * 1024),
@@ -249,6 +285,14 @@ export function apiErrorHandler(
       });
       return;
     }
+    logStructuredApiError({
+      requestId,
+      req,
+      category: 'upload_validation',
+      statusCode: 400,
+      code: 'UPLOAD_ERROR',
+      rawMessage: err.code,
+    });
     res.status(400).json({
       error: 'Invalid file upload request.',
       code: 'UPLOAD_ERROR',
@@ -258,6 +302,13 @@ export function apiErrorHandler(
   }
 
   if (err instanceof UploadValidationError) {
+    logStructuredApiError({
+      requestId,
+      req,
+      category: 'upload_validation',
+      statusCode: err.statusCode,
+      code: err.code,
+    });
     res.status(err.statusCode).json({
       error: err.message,
       code: err.code,
@@ -271,6 +322,13 @@ export function apiErrorHandler(
     ((err as { status?: unknown }).status === 400 ||
       (err as { type?: unknown }).type === 'entity.parse.failed')
   ) {
+    logStructuredApiError({
+      requestId,
+      req,
+      category: 'request_parsing',
+      statusCode: 400,
+      code: 'INVALID_JSON',
+    });
     res.status(400).json({
       error: 'Invalid JSON request body.',
       code: 'INVALID_JSON',
@@ -280,6 +338,14 @@ export function apiErrorHandler(
   }
 
   if (err instanceof ZodError) {
+    logStructuredApiError({
+      requestId,
+      req,
+      category: 'request_validation',
+      statusCode: 400,
+      code: 'INVALID_INPUT',
+      rawMessage: err.issues[0]?.message,
+    });
     res.status(400).json({
       error: err.issues[0]?.message || 'Request validation failed.',
       code: 'INVALID_INPUT',
@@ -289,6 +355,14 @@ export function apiErrorHandler(
   }
 
   if (err instanceof GeminiServiceError) {
+    logStructuredApiError({
+      requestId,
+      req,
+      category: 'gemini_service',
+      statusCode: err.statusCode,
+      code: err.code,
+      rawMessage: err.message,
+    });
     res.status(err.statusCode).json({
       error: err.message,
       code: err.code,
@@ -297,15 +371,13 @@ export function apiErrorHandler(
     return;
   }
 
-  const safeMessage =
-    err instanceof Error
-      ? err.message.replace(/AIza[0-9A-Za-z_-]{10,}|Bearer\s+\S+/gi, '[REDACTED]')
-      : String(err);
-  console.error('[LifeBridge API Error]', {
+  logStructuredApiError({
     requestId,
-    path: req.path,
-    name: err instanceof Error ? err.name : 'UnknownError',
-    message: safeMessage.slice(0, 500),
+    req,
+    category: 'unhandled_server_error',
+    statusCode: 500,
+    code: 'INTERNAL_SERVER_ERROR',
+    rawMessage: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
   });
 
   // Never leak stack traces, internal errors, or user input in production responses

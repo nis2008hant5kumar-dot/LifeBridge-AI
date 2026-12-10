@@ -19,7 +19,7 @@ vi.mock('../server/src/lib/firebaseAdmin.js', async (importOriginal) => {
     ...actual,
     getFirebaseProjectId: vi.fn(() => 'lifebridge-ai-test'),
     verifyFirebaseIdToken: vi.fn(),
-    getOptionalAdminFirestore: vi.fn(() => null),
+    getOptionalAdminFirestore: vi.fn(async () => null),
   };
 });
 
@@ -104,6 +104,15 @@ describe('LifeBridge AI Express API', () => {
       .set('Authorization', 'Bearer expired-token-value');
     expect(expiredRes.status).toBe(401);
     expect(expiredRes.body.code).toBe('AUTH_TOKEN_EXPIRED');
+
+    mockedVerifyToken.mockRejectedValueOnce(
+      new firebaseAdminLib.FirebaseAdminInitError('Firebase Admin module failed to load'),
+    );
+    const initErrRes = await request(app)
+      .get('/api/account/me')
+      .set('Authorization', 'Bearer valid-token');
+    expect(initErrRes.status).toBe(503);
+    expect(initErrRes.body.code).toBe('AUTH_SERVICE_UNAVAILABLE');
   });
 
   it('blocks unverified email users from analysis and report endpoints with 403 EMAIL_NOT_VERIFIED', async () => {
@@ -422,14 +431,20 @@ describe('LifeBridge AI Express API', () => {
     expect(res.body.code).toBe('INVALID_INPUT');
   });
 
-  it('routes Vercel serverless handler requests cleanly and supports pre-parsed req.body objects', async () => {
-    const { default: vercelHandler } = await import('../api/[...route].js');
+  it('routes Vercel serverless handler requests, supports rewritten __route URLs, and handles pre-parsed req.body', async () => {
+    const { default: vercelHandler } = await import('../server/src/vercelHandler.js');
     const healthRes = await request(vercelHandler as never).get('/api/health');
     expect(healthRes.status).toBe(200);
     expect(healthRes.body.service).toBe('lifebridge-ai');
 
+    const rewrittenAuthConfig = await request(vercelHandler as never).get(
+      '/api/index?__route=auth/config',
+    );
+    expect(rewrittenAuthConfig.status).toBe(200);
+    expect(rewrittenAuthConfig.body.config).toHaveProperty('projectId');
+
     const unauthAnalyze = await request(vercelHandler as never)
-      .post('/api/analyze')
+      .post('/api/index?__route=analyze')
       .send({ text: 'Valid length notice for Vercel auth check.', inputType: 'text' });
     expect(unauthAnalyze.status).toBe(401);
     expect(unauthAnalyze.body.code).toBe('AUTH_REQUIRED');
@@ -439,7 +454,7 @@ describe('LifeBridge AI Express API', () => {
     const { EventEmitter } = await import('node:events');
     const fakeReq = Object.assign(new EventEmitter(), {
       method: 'POST',
-      url: '/api/analyze',
+      url: '/api/index?__route=analyze',
       headers: {
         authorization: 'Bearer valid-token',
         'content-type': 'application/json',

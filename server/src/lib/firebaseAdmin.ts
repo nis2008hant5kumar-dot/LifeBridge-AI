@@ -1,6 +1,6 @@
-import { getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
-import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import type { App } from 'firebase-admin/app';
+import type { DecodedIdToken } from 'firebase-admin/auth';
+import type { Firestore } from 'firebase-admin/firestore';
 
 export interface VerifiedTokenIdentity {
   uid: string;
@@ -9,6 +9,15 @@ export interface VerifiedTokenIdentity {
   name: string | null;
   signInProvider: string | null;
   authTime: number;
+}
+
+export class FirebaseAdminInitError extends Error {
+  public readonly code = 'AUTH_SERVICE_UNAVAILABLE';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'FirebaseAdminInitError';
+  }
 }
 
 export function getFirebaseProjectId(): string {
@@ -23,22 +32,38 @@ export function getFirebaseProjectId(): string {
   return candidate;
 }
 
-export function getFirebaseAdminApp(): App {
-  if (getApps().length > 0) {
-    return getApp();
-  }
+export async function getFirebaseAdminApp(): Promise<App> {
   const projectId = getFirebaseProjectId();
   if (!projectId) {
-    throw new Error(
+    throw new FirebaseAdminInitError(
       'FIREBASE_PROJECT_ID is not configured on the server. Set FIREBASE_PROJECT_ID in environment variables.',
     );
   }
-  return initializeApp({ projectId });
+
+  try {
+    const { getApp, getApps, initializeApp } = await import('firebase-admin/app');
+    if (getApps().length > 0) {
+      return getApp();
+    }
+    return initializeApp({ projectId });
+  } catch (err) {
+    const safeMsg = err instanceof Error ? err.message : String(err);
+    throw new FirebaseAdminInitError(`Firebase Admin initialization failed: ${safeMsg}`);
+  }
 }
 
 export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedTokenIdentity> {
-  const app = getFirebaseAdminApp();
-  const decoded: DecodedIdToken = await getAuth(app).verifyIdToken(idToken);
+  const app = await getFirebaseAdminApp();
+  let getAuthFn: (app?: App) => import('firebase-admin/auth').Auth;
+  try {
+    const authMod = await import('firebase-admin/auth');
+    getAuthFn = authMod.getAuth;
+  } catch (err) {
+    const safeMsg = err instanceof Error ? err.message : String(err);
+    throw new FirebaseAdminInitError(`Firebase Auth module failed to load: ${safeMsg}`);
+  }
+
+  const decoded: DecodedIdToken = await getAuthFn(app).verifyIdToken(idToken);
   const firebaseMeta = decoded.firebase as { sign_in_provider?: string } | undefined;
 
   return {
@@ -54,9 +79,10 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedTo
   };
 }
 
-export function getOptionalAdminFirestore(): Firestore | null {
+export async function getOptionalAdminFirestore(): Promise<Firestore | null> {
   try {
-    const app = getFirebaseAdminApp();
+    const app = await getFirebaseAdminApp();
+    const { getFirestore } = await import('firebase-admin/firestore');
     const databaseId = process.env.VITE_FIREBASE_DATABASE_ID?.trim();
     return databaseId && databaseId !== '(default)'
       ? getFirestore(app, databaseId)

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type express from 'express';
-import { createApiApp } from '../server/src/app.js';
+import { createApiApp } from './app.js';
 
 // Disable Vercel's default body parser so Express json/urlencoded and Multer multipart streams work identically
 export const config = {
@@ -17,6 +17,28 @@ function getApiApp(): express.Express {
     cachedApp = createApiApp();
   }
   return cachedApp;
+}
+
+function redactDiagnosticText(value: string): string {
+  return value.replace(/AIza[0-9A-Za-z_-]{10,}|AQ\.[0-9A-Za-z_-]{10,}|Bearer\s+\S+/gi, '[REDACTED]');
+}
+
+function normalizeVercelRewrittenUrl(req: IncomingMessage): void {
+  const rawUrl = req.url || '/';
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl, 'http://localhost');
+  } catch {
+    return;
+  }
+
+  const routeParam = parsed.searchParams.get('__route');
+  if (routeParam !== null && (parsed.pathname === '/api/index' || parsed.pathname === '/api/index.mjs')) {
+    parsed.searchParams.delete('__route');
+    const cleanRoute = routeParam.replace(/^\/+/, '');
+    const remainingSearch = parsed.searchParams.toString();
+    req.url = `/api/${cleanRoute}${remainingSearch ? `?${remainingSearch}` : ''}`;
+  }
 }
 
 function sendFallbackJsonError(
@@ -49,15 +71,19 @@ export default function handler(req: IncomingMessage, res: ServerResponse): Prom
     (typeof req.headers['x-request-id'] === 'string' && req.headers['x-request-id']) ||
     crypto.randomUUID();
 
+  normalizeVercelRewrittenUrl(req);
+
   let app: express.Express;
   try {
     app = getApiApp();
   } catch (initError) {
     const safeMsg =
-      initError instanceof Error
-        ? initError.message.replace(/AIza[0-9A-Za-z_-]{10,}|Bearer\s+\S+/gi, '[REDACTED]')
-        : 'Unknown initialization error';
-    console.error('[LifeBridge Vercel Init Error]', { requestId, message: safeMsg });
+      initError instanceof Error ? redactDiagnosticText(initError.message) : 'Unknown initialization error';
+    console.error('[LifeBridge Vercel Init Error]', {
+      requestId,
+      category: 'vercel_app_init',
+      message: safeMsg,
+    });
     sendFallbackJsonError(
       res,
       500,
@@ -91,10 +117,13 @@ export default function handler(req: IncomingMessage, res: ServerResponse): Prom
       dispatch(req, res, (err?: unknown) => {
         if (err) {
           const safeMsg =
-            err instanceof Error
-              ? err.message.replace(/AIza[0-9A-Za-z_-]{10,}|Bearer\s+\S+/gi, '[REDACTED]')
-              : String(err);
-          console.error('[LifeBridge Vercel Dispatch Error]', { requestId, message: safeMsg });
+            err instanceof Error ? redactDiagnosticText(err.message) : redactDiagnosticText(String(err));
+          console.error('[LifeBridge Vercel Dispatch Error]', {
+            requestId,
+            category: 'vercel_dispatch',
+            url: req.url,
+            message: safeMsg,
+          });
           sendFallbackJsonError(
             res,
             500,
@@ -110,9 +139,14 @@ export default function handler(req: IncomingMessage, res: ServerResponse): Prom
     } catch (syncError) {
       const safeMsg =
         syncError instanceof Error
-          ? syncError.message.replace(/AIza[0-9A-Za-z_-]{10,}|Bearer\s+\S+/gi, '[REDACTED]')
-          : String(syncError);
-      console.error('[LifeBridge Vercel Sync Error]', { requestId, message: safeMsg });
+          ? redactDiagnosticText(syncError.message)
+          : redactDiagnosticText(String(syncError));
+      console.error('[LifeBridge Vercel Sync Error]', {
+        requestId,
+        category: 'vercel_sync',
+        url: req.url,
+        message: safeMsg,
+      });
       sendFallbackJsonError(
         res,
         500,

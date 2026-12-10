@@ -54,8 +54,35 @@ export async function requireFirebaseAuth(
     req.authUser = verified;
     next();
   } catch (err) {
-    const code = (err as { code?: string })?.code || '';
-    const isExpired = code === 'auth/id-token-expired' || /expired/i.test(String(err));
+    const errCode = (err as { code?: string })?.code || '';
+    const errMessage = err instanceof Error ? err.message : String(err);
+
+    if (
+      err?.constructor?.name === 'FirebaseAdminInitError' ||
+      errCode === 'AUTH_SERVICE_UNAVAILABLE' ||
+      errCode === 'ERR_REQUIRE_ESM' ||
+      errCode === 'ERR_MODULE_NOT_FOUND'
+    ) {
+      console.error('[LifeBridge Auth Service Error]', {
+        requestId,
+        category: 'firebase_admin_init',
+        code: errCode || 'AUTH_SERVICE_UNAVAILABLE',
+        message: errMessage.slice(0, 400),
+      });
+      res.status(503).json({
+        error: 'Server authentication service is temporarily unavailable.',
+        code: 'AUTH_SERVICE_UNAVAILABLE',
+        requestId,
+      });
+      return;
+    }
+
+    const isExpired = errCode === 'auth/id-token-expired' || /expired/i.test(errMessage);
+    console.warn('[LifeBridge Auth Rejected]', {
+      requestId,
+      category: 'firebase_id_token',
+      code: errCode || (isExpired ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_INVALID_TOKEN'),
+    });
     res.status(401).json({
       error: isExpired
         ? 'Your session has expired. Please refresh or sign in again.'

@@ -51,7 +51,7 @@ accountRouter.get('/account/me', requireFirebaseAuth, async (req, res) => {
   const authUser = req.authUser!;
 
   let profile: Record<string, unknown> | null = null;
-  const db = getOptionalAdminFirestore();
+  const db = await getOptionalAdminFirestore();
   if (db) {
     try {
       const snap = await db.collection('users').doc(authUser.uid).get();
@@ -111,7 +111,7 @@ accountRouter.patch(
       return;
     }
 
-    const db = getOptionalAdminFirestore();
+    const db = await getOptionalAdminFirestore();
     let syncedToServerStore = false;
     if (db) {
       try {
@@ -180,7 +180,7 @@ accountRouter.delete('/account/me', requireFirebaseAuth, async (req, res) => {
     return;
   }
 
-  const db = getOptionalAdminFirestore();
+  const db = await getOptionalAdminFirestore();
   let serverDataRemoved = false;
   if (db) {
     try {
@@ -218,7 +218,7 @@ accountRouter.get('/reports', requireFirebaseAuth, requireVerifiedEmail, async (
     return;
   }
 
-  const db = getOptionalAdminFirestore();
+  const db = await getOptionalAdminFirestore();
   if (!db) {
     res.status(200).json({ requestId, source: 'client_firestore', reports: [] });
     return;
@@ -263,7 +263,7 @@ accountRouter.post('/reports', requireFirebaseAuth, requireVerifiedEmail, async 
     return;
   }
 
-  const db = getOptionalAdminFirestore();
+  const db = await getOptionalAdminFirestore();
   let storedOnServer = false;
   if (db) {
     try {
@@ -317,7 +317,7 @@ accountRouter.delete(
       return;
     }
 
-    const db = getOptionalAdminFirestore();
+    const db = await getOptionalAdminFirestore();
     let deletedOnServer = false;
     if (db) {
       try {
