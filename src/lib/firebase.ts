@@ -39,13 +39,9 @@ const buildTimeConfig: FirebaseClientConfig = {
   messagingSenderId: cleanConfigValue(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID, [
     'MY_FIREBASE_MESSAGING_SENDER_ID',
   ]),
-  appId: cleanEnvId(import.meta.env.VITE_FIREBASE_APP_ID, ['MY_FIREBASE_APP_ID']),
+  appId: cleanConfigValue(import.meta.env.VITE_FIREBASE_APP_ID, ['MY_FIREBASE_APP_ID']),
   databaseId: cleanConfigValue(import.meta.env.VITE_FIREBASE_DATABASE_ID, []),
 };
-
-function cleanEnvId(raw: unknown, placeholders: string[]): string {
-  return cleanConfigValue(raw, placeholders);
-}
 
 export function getMissingFirebaseEnvVars(cfg: Partial<FirebaseClientConfig>): string[] {
   const missing: string[] = [];
@@ -115,6 +111,10 @@ export function isFirebaseReady(): boolean {
   return Boolean(appInstance && authInstance);
 }
 
+export function getFirebaseApp(): FirebaseApp | null {
+  return appInstance;
+}
+
 export function getFirebaseAuth(): Auth | null {
   return authInstance;
 }
@@ -127,10 +127,10 @@ export function getMissingEnvKeys(): string[] {
   return [...missingEnvKeys];
 }
 
-export const isFirebaseConfigured = isFirebaseReady();
-export const firebaseApp = appInstance;
-export const firebaseAuth = authInstance;
-export const firestoreDb = dbInstance;
+export const isFirebaseConfigured: boolean = isFirebaseReady();
+export const firebaseApp: FirebaseApp | null = appInstance;
+export const firebaseAuth: Auth | null = authInstance;
+export const firestoreDb: Firestore | null = dbInstance;
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

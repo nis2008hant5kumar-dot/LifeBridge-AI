@@ -9,13 +9,24 @@ import { createApiApp } from './server/src/app.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const localEnvPath = path.resolve(__dirname, '.env.local');
+const baseEnvPath = path.resolve(__dirname, '.env');
+
 if (process.env.NODE_ENV !== 'production') {
-  const localEnvPath = path.resolve(__dirname, '.env.local');
   if (fs.existsSync(localEnvPath)) {
     dotenv.config({ path: localEnvPath, override: true });
   }
+  if (fs.existsSync(baseEnvPath)) {
+    dotenv.config({ path: baseEnvPath });
+  }
+} else {
+  if (fs.existsSync(baseEnvPath)) {
+    dotenv.config({ path: baseEnvPath, override: false });
+  }
+  if (fs.existsSync(localEnvPath)) {
+    dotenv.config({ path: localEnvPath, override: false });
+  }
 }
-dotenv.config({ path: path.resolve(__dirname, '.env') });
 
 async function startServer(): Promise<void> {
   const app = createApiApp();

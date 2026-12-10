@@ -448,7 +448,7 @@ export function AuthViews({
                   </p>
                   {missingEnvKeys.length > 0 && (
                     <p className="mt-1">
-                      Missing: <code>{missingEnvKeys.join(', ')}</code>. Add them to <code>.env.local</code> (or runtime/build environment variables) and restart the server.
+                      Missing: <code>{missingEnvKeys.join(', ')}</code>. Add them to <code>.env.local</code> for local dev, or in <strong>AI Studio Secrets / Cloud Run environment variables</strong> for deployed builds, then restart.
                     </p>
                   )}
                 </div>
