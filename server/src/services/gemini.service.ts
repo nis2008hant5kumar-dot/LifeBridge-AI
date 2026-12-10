@@ -47,7 +47,7 @@ function createGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     throw new GeminiServiceError(
-      'Gemini API key is not configured on the server. Set GEMINI_API_KEY in Settings > Secrets or environment variables.',
+      'Gemini API key is not configured on the server. Set GEMINI_API_KEY in Vercel Project Environment Variables (or local server secrets) and redeploy.',
       503,
       'GEMINI_API_KEY_MISSING',
     );
