@@ -26,21 +26,43 @@ function cleanConfigValue(raw: unknown, placeholders: string[]): string {
   return value;
 }
 
-// Direct static import.meta.env accesses guarantee Vite inlines each variable in production builds
+// Public Firebase Web SDK identifiers for lifebridge-ai-27945 (overrideable via VITE_FIREBASE_* env vars)
+const PUBLIC_FIREBASE_FALLBACK: FirebaseClientConfig = {
+  apiKey: 'AIzaSyCIappbYe_835nIlY-oZLrlKsnQVjpt94Q',
+  authDomain: 'lifebridge-ai-27945.firebaseapp.com',
+  projectId: 'lifebridge-ai-27945',
+  storageBucket: 'lifebridge-ai-27945.firebasestorage.app',
+  messagingSenderId: '435156544047',
+  appId: '1:435156544047:web:79cc36e75581972bc7b4da',
+  databaseId: '',
+};
+
+// Direct static import.meta.env accesses guarantee Vite inlines overrides when configured
 const buildTimeConfig: FirebaseClientConfig = {
-  apiKey: cleanConfigValue(import.meta.env.VITE_FIREBASE_API_KEY, ['MY_FIREBASE_API_KEY']),
-  authDomain: cleanConfigValue(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, [
-    'MY_FIREBASE_PROJECT_ID.firebaseapp.com',
-  ]),
-  projectId: cleanConfigValue(import.meta.env.VITE_FIREBASE_PROJECT_ID, ['MY_FIREBASE_PROJECT_ID']),
-  storageBucket: cleanConfigValue(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET, [
-    'MY_FIREBASE_PROJECT_ID.firebasestorage.app',
-  ]),
-  messagingSenderId: cleanConfigValue(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID, [
-    'MY_FIREBASE_MESSAGING_SENDER_ID',
-  ]),
-  appId: cleanConfigValue(import.meta.env.VITE_FIREBASE_APP_ID, ['MY_FIREBASE_APP_ID']),
-  databaseId: cleanConfigValue(import.meta.env.VITE_FIREBASE_DATABASE_ID, []),
+  apiKey:
+    cleanConfigValue(import.meta.env.VITE_FIREBASE_API_KEY, ['MY_FIREBASE_API_KEY', 'YOUR_FIREBASE_WEB_API_KEY']) ||
+    PUBLIC_FIREBASE_FALLBACK.apiKey,
+  authDomain:
+    cleanConfigValue(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, [
+      'MY_FIREBASE_PROJECT_ID.firebaseapp.com',
+    ]) || PUBLIC_FIREBASE_FALLBACK.authDomain,
+  projectId:
+    cleanConfigValue(import.meta.env.VITE_FIREBASE_PROJECT_ID, ['MY_FIREBASE_PROJECT_ID']) ||
+    PUBLIC_FIREBASE_FALLBACK.projectId,
+  storageBucket:
+    cleanConfigValue(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET, [
+      'MY_FIREBASE_PROJECT_ID.firebasestorage.app',
+    ]) || PUBLIC_FIREBASE_FALLBACK.storageBucket,
+  messagingSenderId:
+    cleanConfigValue(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID, [
+      'MY_FIREBASE_MESSAGING_SENDER_ID',
+    ]) || PUBLIC_FIREBASE_FALLBACK.messagingSenderId,
+  appId:
+    cleanConfigValue(import.meta.env.VITE_FIREBASE_APP_ID, ['MY_FIREBASE_APP_ID']) ||
+    PUBLIC_FIREBASE_FALLBACK.appId,
+  databaseId:
+    cleanConfigValue(import.meta.env.VITE_FIREBASE_DATABASE_ID, []) ||
+    PUBLIC_FIREBASE_FALLBACK.databaseId,
 };
 
 export function getMissingFirebaseEnvVars(cfg: Partial<FirebaseClientConfig>): string[] {

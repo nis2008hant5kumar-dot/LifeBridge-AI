@@ -11,14 +11,14 @@ export interface VerifiedTokenIdentity {
   authTime: number;
 }
 
-export function getFirebaseProjectId(): string | undefined {
+export function getFirebaseProjectId(): string {
   const candidate =
     process.env.FIREBASE_PROJECT_ID?.trim() ||
     process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
     process.env.GOOGLE_CLOUD_PROJECT?.trim();
 
   if (!candidate || candidate === 'MY_FIREBASE_PROJECT_ID') {
-    return undefined;
+    return 'lifebridge-ai-27945';
   }
   return candidate;
 }
