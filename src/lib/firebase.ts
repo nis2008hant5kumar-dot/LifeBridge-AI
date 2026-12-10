@@ -7,6 +7,8 @@ import {
   type Auth,
 } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
+import { getTranslation } from '../i18n/translations';
+import type { SupportedLanguage } from '../types/lifebridge';
 
 export interface FirebaseClientConfig {
   apiKey: string;
@@ -167,47 +169,51 @@ export function ensureAuthPersistence(): Promise<void> {
   return persistencePromise;
 }
 
-export function mapFirebaseAuthError(error: unknown): string {
+export function mapFirebaseAuthError(
+  error: unknown,
+  language: SupportedLanguage = 'en',
+): string {
+  const msgs = getTranslation(language).authErrors;
   const code = (error as { code?: string })?.code || '';
   switch (code) {
     case 'auth/invalid-email':
-      return 'Please enter a valid email address.';
+      return msgs.invalidEmail;
     case 'auth/user-disabled':
-      return 'This account has been disabled. Contact support if you need assistance.';
+      return msgs.userDisabled;
     case 'auth/user-not-found':
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
-      return 'Invalid email or password. Please check your credentials and try again.';
+      return msgs.invalidCredentials;
     case 'auth/email-already-in-use':
-      return 'An account with this email already exists. Try signing in or resetting your password.';
+      return msgs.emailInUse;
     case 'auth/weak-password':
-      return 'Password is too weak. Use at least 8 characters with uppercase, lowercase, and a number.';
+      return msgs.weakPassword;
     case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a few minutes before trying again.';
+      return msgs.tooManyRequests;
     case 'auth/network-request-failed':
-      return 'Network error communicating with authentication services. Check your connection and retry.';
+      return msgs.networkFailed;
     case 'auth/popup-closed-by-user':
-      return 'Google sign-in was cancelled before completion.';
+      return msgs.popupClosed;
     case 'auth/popup-blocked':
-      return 'The sign-in popup was blocked by your browser. Allow popups for this site and try again.';
+      return msgs.popupBlocked;
     case 'auth/unauthorized-domain': {
       const host =
         typeof window !== 'undefined' && window.location?.hostname
           ? window.location.hostname
           : 'this domain';
-      return `The domain "${host}" is not yet authorized in Firebase Authentication. Add "${host}" under Firebase Console > Authentication > Settings > Authorized domains.`;
+      return msgs.unauthorizedDomain(host);
     }
     case 'auth/requires-recent-login':
-      return 'For your security, please confirm your recent sign-in before completing this sensitive action.';
+      return msgs.requiresRecentLogin;
     case 'auth/expired-action-code':
-      return 'This verification or password-reset link has expired. Please request a new one.';
+      return msgs.expiredActionCode;
     case 'auth/invalid-action-code':
-      return 'This verification or password-reset link is invalid or has already been used.';
+      return msgs.invalidActionCode;
     case 'auth/operation-not-allowed':
-      return 'This sign-in method is not enabled in Firebase Authentication. Enable it in Firebase Console > Authentication > Sign-in method.';
+      return msgs.operationNotAllowed;
     case 'auth/invalid-api-key':
-      return 'The configured VITE_FIREBASE_API_KEY is invalid. Check your Firebase project Web App configuration.';
+      return msgs.invalidApiKey;
     default:
-      return 'Authentication could not be completed. Please try again.';
+      return msgs.generic;
   }
 }

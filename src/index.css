@@ -3,14 +3,18 @@
 
 @layer base {
   :root {
-    --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-    --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Plus Jakarta Sans", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+    --font-sans: "Public Sans", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+  }
+
+  html[lang="hi"] body {
+    line-height: 1.65;
   }
 
   h1, h2, h3, h4, .font-display {

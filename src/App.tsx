@@ -14,6 +14,7 @@ import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { VerificationView } from './components/VerificationView';
 import { useAuth } from './context/AuthContext';
+import { useLanguage } from './context/LanguageContext';
 import {
   clearSavedReportsInFirestore,
   deleteReportFromFirestore,
@@ -133,6 +134,7 @@ function updateBrowserPath(path: string, replace = false): void {
 
 export default function App() {
   const { user, profile, authReady, isAuthenticated, isEmailVerified, logout } = useAuth();
+  const { language, setLanguage, t } = useLanguage();
 
   const initialLocRef = useRef<ParsedLocation>(parseBrowserLocation());
   const intendedSectionRef = useRef<NavSection>(initialLocRef.current.section || 'dashboard');
@@ -152,7 +154,6 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadThemePreference());
-  const [language, setLanguage] = useState<SupportedLanguage>('en');
   const [textScale, setTextScale] = useState<TextScale>(() => loadTextScale());
   const [highContrast, setHighContrast] = useState<boolean>(() => loadHighContrast());
   const [enableExternalVerification, setEnableExternalVerification] = useState(false);
@@ -369,9 +370,7 @@ export default function App() {
       navigateSection('verification');
     } catch (err) {
       const msg =
-        err instanceof ApiClientError
-          ? err.message
-          : 'Unable to complete analysis. Please try again.';
+        err instanceof ApiClientError ? err.message : t.app.analyzeGenericError;
       setErrorMessage(msg);
     } finally {
       stopTimers();
@@ -398,9 +397,7 @@ export default function App() {
       navigateSection('verification');
     } catch (err) {
       const msg =
-        err instanceof ApiClientError
-          ? err.message
-          : 'Unable to process the uploaded file. Please try again.';
+        err instanceof ApiClientError ? err.message : t.app.uploadGenericError;
       setErrorMessage(msg);
     } finally {
       stopTimers();
@@ -434,7 +431,7 @@ export default function App() {
       );
     } catch (err) {
       const msg =
-        err instanceof ApiClientError ? err.message : 'Unable to translate report.';
+        err instanceof ApiClientError ? err.message : t.app.translateGenericError;
       setErrorMessage(msg);
     } finally {
       setIsTranslating(false);
@@ -466,7 +463,7 @@ export default function App() {
       );
     } catch (err) {
       const msg =
-        err instanceof ApiClientError ? err.message : 'Unable to re-verify claims.';
+        err instanceof ApiClientError ? err.message : t.app.verifyGenericError;
       setErrorMessage(msg);
     } finally {
       setIsVerifying(false);
@@ -561,7 +558,7 @@ export default function App() {
           />
           <div className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
             <Loader2 className="h-4 w-4 animate-spin text-sky-700 dark:text-sky-400" aria-hidden="true" />
-            <span>Restoring your secure LifeBridge AI session...</span>
+            <span>{t.app.restoringSession}</span>
           </div>
         </div>
       </div>
@@ -577,11 +574,11 @@ export default function App() {
             <div className="flex items-center gap-2.5">
               <img
                 src="/assets/aistudio/Neon_LifeBridge_AI_Icon_f65dc833.png"
-                alt="LifeBridge AI"
+                alt={t.common.brand}
                 className="h-8 w-8 rounded-lg object-cover ring-1 ring-slate-200/80 dark:ring-slate-700/80"
               />
               <span className="font-display text-base font-bold text-slate-900 dark:text-white">
-                LifeBridge AI
+                {t.common.brand}
               </span>
             </div>
             <button
@@ -590,12 +587,16 @@ export default function App() {
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              Back to Sign In
+              {t.app.backToSignIn}
             </button>
           </div>
         </header>
         <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-          {publicInfoPage === 'how_it_works' ? <HowItWorksView /> : <PrivacyAndSafetyView />}
+          {publicInfoPage === 'how_it_works' ? (
+            <HowItWorksView language={language} />
+          ) : (
+            <PrivacyAndSafetyView language={language} />
+          )}
         </main>
       </div>
     );
@@ -692,6 +693,7 @@ export default function App() {
           {activeSection === 'checklist' && (
             <ActionChecklistView
               report={currentReport}
+              language={language}
               saveOptIn={saveOptIn}
               onToggleActionStatus={handleToggleActionStatus}
               onSaveReport={() => handleSaveCurrentReport(false)}
@@ -703,6 +705,7 @@ export default function App() {
 
           {activeSection === 'saved' && (
             <SavedReportsView
+              language={language}
               saveOptIn={saveOptIn}
               savedReports={savedReports}
               onToggleOptIn={handleToggleOptIn}
@@ -716,9 +719,9 @@ export default function App() {
             />
           )}
 
-          {activeSection === 'how_it_works' && <HowItWorksView />}
+          {activeSection === 'how_it_works' && <HowItWorksView language={language} />}
 
-          {activeSection === 'privacy' && <PrivacyAndSafetyView />}
+          {activeSection === 'privacy' && <PrivacyAndSafetyView language={language} />}
 
           {activeSection === 'settings' && (
             <SettingsAndAccessibilityView

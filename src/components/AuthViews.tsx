@@ -15,7 +15,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import type { TranslationCatalog } from '../i18n/translations';
 import type { AuthRoute, SupportedLanguage } from '../types/lifebridge';
+import { LanguageSelector } from './LanguageSelector';
 
 interface AuthViewsProps {
   route: AuthRoute;
@@ -31,12 +34,12 @@ interface AuthViewsProps {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function validatePasswordStrength(password: string): string | null {
+function validatePasswordStrength(password: string, t: TranslationCatalog): string | null {
   if (password.length < 8) {
-    return 'Password must be at least 8 characters long.';
+    return t.auth.validation.passwordMinLength;
   }
   if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
-    return 'Password must include uppercase, lowercase, and at least one number.';
+    return t.auth.validation.passwordComplexity;
   }
   return null;
 }
@@ -52,6 +55,7 @@ export function AuthViews({
   onOpenPublicInfo,
   onAuthSuccess,
 }: AuthViewsProps) {
+  const { t } = useLanguage(language);
   const {
     user,
     isConfigured,
@@ -87,6 +91,8 @@ export function AuthViews({
   const [checkingCode, setCheckingCode] = useState(false);
 
   const submitLockRef = useRef(false);
+  const tRef = useRef(t);
+  tRef.current = t;
 
   useEffect(() => {
     setErrorMsg(null);
@@ -112,7 +118,9 @@ export function AuthViews({
           setResetEmailTarget(targetEmail);
         })
         .catch((err) => {
-          setErrorMsg(err instanceof Error ? err.message : 'Invalid or expired reset link.');
+          setErrorMsg(
+            err instanceof Error ? err.message : tRef.current.auth.validation.resetLinkInvalidOrExpired,
+          );
         })
         .finally(() => {
           setCheckingCode(false);
@@ -126,11 +134,15 @@ export function AuthViews({
       setErrorMsg(null);
       completeEmailVerificationCode(oobCode)
         .then(() => {
-          setSuccessMsg('Your email has been verified! Redirecting to LifeBridge AI...');
+          setSuccessMsg(tRef.current.auth.notices.emailVerifiedRedirecting);
           window.setTimeout(() => onAuthSuccess(), 700);
         })
         .catch((err) => {
-          setErrorMsg(err instanceof Error ? err.message : 'Verification link is invalid or expired.');
+          setErrorMsg(
+            err instanceof Error
+              ? err.message
+              : tRef.current.auth.validation.verificationLinkInvalidOrExpired,
+          );
         })
         .finally(() => {
           setCheckingCode(false);
@@ -143,11 +155,11 @@ export function AuthViews({
     if (submitLockRef.current || submitting) return;
 
     if (!EMAIL_REGEX.test(email.trim())) {
-      setErrorMsg('Please enter a valid email address.');
+      setErrorMsg(t.auth.validation.invalidEmail);
       return;
     }
     if (!password) {
-      setErrorMsg('Please enter your password.');
+      setErrorMsg(t.auth.validation.enterPassword);
       return;
     }
 
@@ -164,7 +176,7 @@ export function AuthViews({
         onNavigate('verify-email');
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to sign in.');
+      setErrorMsg(err instanceof Error ? err.message : t.auth.fallbackErrors.signInFailed);
     } finally {
       submitLockRef.current = false;
       setSubmitting(false);
@@ -176,20 +188,20 @@ export function AuthViews({
     if (submitLockRef.current || submitting) return;
 
     if (displayName.trim().length < 2) {
-      setErrorMsg('Please enter your name (at least 2 characters).');
+      setErrorMsg(t.auth.validation.enterFullName);
       return;
     }
     if (!EMAIL_REGEX.test(email.trim())) {
-      setErrorMsg('Please enter a valid email address.');
+      setErrorMsg(t.auth.validation.invalidEmail);
       return;
     }
-    const strengthErr = validatePasswordStrength(password);
+    const strengthErr = validatePasswordStrength(password, t);
     if (strengthErr) {
       setErrorMsg(strengthErr);
       return;
     }
     if (password !== confirmPassword) {
-      setErrorMsg('Passwords do not match. Please re-enter both fields.');
+      setErrorMsg(t.auth.validation.passwordsDoNotMatchSignup);
       return;
     }
 
@@ -203,13 +215,11 @@ export function AuthViews({
       if (created.emailVerified) {
         onAuthSuccess();
       } else {
-        setSuccessMsg(
-          'Account created! We sent a verification link to your email address. Please verify before continuing.',
-        );
+        setSuccessMsg(t.auth.notices.accountCreatedVerifyEmail);
         onNavigate('verify-email');
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to create account.');
+      setErrorMsg(err instanceof Error ? err.message : t.auth.fallbackErrors.signUpFailed);
     } finally {
       submitLockRef.current = false;
       setSubmitting(false);
@@ -227,7 +237,7 @@ export function AuthViews({
       await loginWithGoogle(language);
       onAuthSuccess();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Google sign-in failed.');
+      setErrorMsg(err instanceof Error ? err.message : t.auth.fallbackErrors.googleSignInFailed);
     } finally {
       submitLockRef.current = false;
       setGoogleBusy(false);
@@ -239,7 +249,7 @@ export function AuthViews({
     if (submitLockRef.current || submitting) return;
 
     if (!EMAIL_REGEX.test(email.trim())) {
-      setErrorMsg('Please enter a valid email address.');
+      setErrorMsg(t.auth.validation.invalidEmail);
       return;
     }
 
@@ -250,11 +260,9 @@ export function AuthViews({
 
     try {
       await requestPasswordReset(email);
-      setSuccessMsg(
-        'If an account exists for that email address, a password reset link has been sent. Check your inbox and spam folder.',
-      );
+      setSuccessMsg(t.auth.notices.resetLinkSent);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not send reset email.');
+      setErrorMsg(err instanceof Error ? err.message : t.auth.fallbackErrors.sendResetFailed);
     } finally {
       submitLockRef.current = false;
       setSubmitting(false);
@@ -265,17 +273,17 @@ export function AuthViews({
     e.preventDefault();
     if (submitLockRef.current || submitting) return;
     if (!oobCode) {
-      setErrorMsg('Missing password reset code. Open the reset link from your email again.');
+      setErrorMsg(t.auth.validation.missingResetCode);
       return;
     }
 
-    const strengthErr = validatePasswordStrength(password);
+    const strengthErr = validatePasswordStrength(password, t);
     if (strengthErr) {
       setErrorMsg(strengthErr);
       return;
     }
     if (password !== confirmPassword) {
-      setErrorMsg('Passwords do not match.');
+      setErrorMsg(t.auth.validation.passwordsDoNotMatch);
       return;
     }
 
@@ -286,10 +294,10 @@ export function AuthViews({
 
     try {
       await completePasswordReset(oobCode, password);
-      setSuccessMsg('Your password has been updated. You can now sign in with your new password.');
+      setSuccessMsg(t.auth.notices.passwordUpdatedSignIn);
       window.setTimeout(() => onNavigate('login'), 1200);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to reset password.');
+      setErrorMsg(err instanceof Error ? err.message : t.auth.fallbackErrors.resetPasswordFailed);
     } finally {
       submitLockRef.current = false;
       setSubmitting(false);
@@ -303,10 +311,12 @@ export function AuthViews({
     setSuccessMsg(null);
     try {
       await resendVerificationEmail();
-      setSuccessMsg('Verification email sent. Please check your inbox and click the verification link.');
+      setSuccessMsg(t.auth.notices.verificationEmailSent);
       setResendCooldown(30);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to resend verification email.');
+      setErrorMsg(
+        err instanceof Error ? err.message : t.auth.fallbackErrors.resendVerificationFailed,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -320,13 +330,15 @@ export function AuthViews({
     try {
       const verified = await refreshVerificationStatus();
       if (verified) {
-        setSuccessMsg('Email verified! Opening LifeBridge AI...');
+        setSuccessMsg(t.auth.notices.emailVerifiedOpeningApp);
         onAuthSuccess();
       } else {
-        setErrorMsg('Your email is not verified yet. Click the link in your inbox, then refresh again.');
+        setErrorMsg(t.auth.validation.notVerifiedYet);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not refresh verification status.');
+      setErrorMsg(
+        err instanceof Error ? err.message : t.auth.fallbackErrors.refreshVerificationFailed,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -336,55 +348,30 @@ export function AuthViews({
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <header className="border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-950/95">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
             <img
               src="/assets/aistudio/Neon_LifeBridge_AI_Icon_f65dc833.png"
-              alt="LifeBridge AI"
+              alt={t.common.brand}
               className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-xs ring-1 ring-slate-200/80 dark:ring-slate-700/80"
             />
-            <div>
+            <div className="min-w-0">
               <span className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white">
-                LifeBridge AI
+                {t.common.brand}
               </span>
-              <p className="text-xs text-slate-500 dark:text-slate-400">From Chaos to Action</p>
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                {t.common.tagline}
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div
-              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-900"
-              role="group"
-              aria-label="Language selector"
-            >
-              <button
-                type="button"
-                onClick={() => onChangeLanguage('en')}
-                className={`min-h-[32px] rounded-md px-2.5 py-1 text-xs font-medium ${
-                  language === 'en'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeLanguage('hi')}
-                className={`min-h-[32px] rounded-md px-2.5 py-1 text-xs font-medium ${
-                  language === 'hi'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                हिन्दी
-              </button>
-            </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <LanguageSelector language={language} onChangeLanguage={onChangeLanguage} />
 
             <button
               type="button"
               onClick={onToggleTheme}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
-              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
+              aria-label={theme === 'dark' ? t.common.switchToLightTheme : t.common.switchToDarkTheme}
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -395,23 +382,25 @@ export function AuthViews({
       <main className="mx-auto grid max-w-5xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:items-start lg:py-14">
         <div className="space-y-5 lg:col-span-5">
           <div className="inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 dark:border-sky-900 dark:bg-sky-950/60 dark:text-sky-300">
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            Verified Civic Clarity & Safe Action Plans
+            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t.auth.heroBadge}</span>
           </div>
 
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
-            Understand complex notices. Verify what matters.
+            {t.auth.heroTitle}
           </h1>
           <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-            Sign in to analyze confusing public notices, community alerts, documents, and images with Gemini structured extraction, evidence checking, and prioritized checklists.
+            {t.auth.heroDescription}
           </p>
 
           <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-            <p className="font-semibold text-slate-900 dark:text-white">Privacy & Verification</p>
+            <p className="font-semibold text-slate-900 dark:text-white">
+              {t.auth.privacyCardTitle}
+            </p>
             <ul className="mt-2 space-y-1.5">
-              <li>• Transient document analysis — files are processed in memory only.</li>
-              <li>• Protected backend API endpoints verify your signed-in identity server-side.</li>
-              <li>• Opt-in saved reports stay isolated strictly to your verified account.</li>
+              <li>• {t.auth.privacyBullet1}</li>
+              <li>• {t.auth.privacyBullet2}</li>
+              <li>• {t.auth.privacyBullet3}</li>
             </ul>
             {onOpenPublicInfo && (
               <div className="mt-3 flex flex-wrap gap-3 border-t border-slate-200 pt-3 dark:border-slate-800">
@@ -420,14 +409,14 @@ export function AuthViews({
                   onClick={() => onOpenPublicInfo('how_it_works')}
                   className="font-semibold text-sky-700 hover:underline dark:text-sky-400"
                 >
-                  How It Works
+                  {t.auth.howItWorks}
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenPublicInfo('privacy')}
                   className="font-semibold text-sky-700 hover:underline dark:text-sky-400"
                 >
-                  Privacy & Safety
+                  {t.auth.privacyAndSafety}
                 </button>
               </div>
             )}
@@ -443,12 +432,12 @@ export function AuthViews({
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <div>
-                  <p className="font-semibold">
-                    Firebase Authentication environment variables (<code>VITE_FIREBASE_*</code>) are missing or incomplete.
-                  </p>
+                  <p className="font-semibold">{t.auth.firebaseConfigMissingTitle}</p>
                   {missingEnvKeys.length > 0 && (
                     <p className="mt-1">
-                      Missing: <code>{missingEnvKeys.join(', ')}</code>. Add them to <code>.env.local</code> for local dev, or in <strong>AI Studio Secrets / Cloud Run environment variables</strong> for deployed builds, then restart.
+                      {t.auth.firebaseConfigMissingDetailPrefix}{' '}
+                      <code>{missingEnvKeys.join(', ')}</code>.{' '}
+                      {t.auth.firebaseConfigMissingDetailSuffix}
                     </p>
                   )}
                 </div>
@@ -478,10 +467,10 @@ export function AuthViews({
             {route === 'login' && (
               <div>
                 <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-                  Sign in to LifeBridge AI
+                  {t.auth.loginTitle}
                 </h2>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                  Access your analysis workspace, verification tools, and saved checklists.
+                  {t.auth.loginSubtitle}
                 </p>
 
                 <button
@@ -512,12 +501,12 @@ export function AuthViews({
                       />
                     </svg>
                   )}
-                  <span>Continue with Google</span>
+                  <span>{t.auth.continueWithGoogle}</span>
                 </button>
 
                 <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
                   <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
-                  <span>or sign in with email</span>
+                  <span>{t.auth.orSignInWithEmail}</span>
                   <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
                 </div>
 
@@ -527,7 +516,7 @@ export function AuthViews({
                       htmlFor="login-email"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                     >
-                      Email address
+                      {t.auth.emailAddress}
                     </label>
                     <div className="relative mt-1.5">
                       <Mail
@@ -541,26 +530,26 @@ export function AuthViews({
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
+                        placeholder={t.auth.emailPlaceholder}
                         className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <label
                         htmlFor="login-password"
                         className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                       >
-                        Password
+                        {t.auth.password}
                       </label>
                       <button
                         type="button"
                         onClick={() => onNavigate('forgot-password')}
                         className="text-xs font-semibold text-sky-700 hover:underline dark:text-sky-400"
                       >
-                        Forgot password?
+                        {t.auth.forgotPassword}
                       </button>
                     </div>
                     <div className="relative mt-1.5">
@@ -575,13 +564,13 @@ export function AuthViews({
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Enter your password"
+                        placeholder={t.auth.passwordPlaceholder}
                         className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-10 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((v) => !v)}
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
                         className="absolute top-2 right-2 rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                       >
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -595,18 +584,18 @@ export function AuthViews({
                     className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
                   >
                     {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                    <span>{submitting ? 'Signing in...' : 'Sign In'}</span>
+                    <span>{submitting ? t.auth.signingIn : t.auth.signIn}</span>
                   </button>
                 </form>
 
                 <p className="mt-6 text-center text-sm text-slate-600 dark:text-slate-400">
-                  Need an account?{' '}
+                  {t.auth.needAccount}{' '}
                   <button
                     type="button"
                     onClick={() => onNavigate('signup')}
                     className="font-semibold text-sky-700 hover:underline dark:text-sky-400"
                   >
-                    Create an account
+                    {t.auth.createAnAccount}
                   </button>
                 </p>
               </div>
@@ -615,10 +604,10 @@ export function AuthViews({
             {route === 'signup' && (
               <div>
                 <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-                  Create your LifeBridge AI account
+                  {t.auth.signupTitle}
                 </h2>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                  We only collect your name and email address to personalize and secure your workspace.
+                  {t.auth.signupSubtitle}
                 </p>
 
                 <button
@@ -649,12 +638,12 @@ export function AuthViews({
                       />
                     </svg>
                   )}
-                  <span>Sign up with Google</span>
+                  <span>{t.auth.signUpWithGoogle}</span>
                 </button>
 
                 <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
                   <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
-                  <span>or register with email</span>
+                  <span>{t.auth.orRegisterWithEmail}</span>
                   <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
                 </div>
 
@@ -664,7 +653,7 @@ export function AuthViews({
                       htmlFor="signup-name"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                     >
-                      Full Name
+                      {t.auth.fullName}
                     </label>
                     <div className="relative mt-1.5">
                       <UserIcon
@@ -679,7 +668,7 @@ export function AuthViews({
                         maxLength={100}
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder="Alex Rivera"
+                        placeholder={t.auth.fullNamePlaceholder}
                         className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                     </div>
@@ -690,7 +679,7 @@ export function AuthViews({
                       htmlFor="signup-email"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                     >
-                      Email address
+                      {t.auth.emailAddress}
                     </label>
                     <div className="relative mt-1.5">
                       <Mail
@@ -704,7 +693,7 @@ export function AuthViews({
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
+                        placeholder={t.auth.emailPlaceholder}
                         className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                     </div>
@@ -715,7 +704,7 @@ export function AuthViews({
                       htmlFor="signup-password"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                     >
-                      Password
+                      {t.auth.password}
                     </label>
                     <div className="relative mt-1.5">
                       <Lock
@@ -729,13 +718,13 @@ export function AuthViews({
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="At least 8 characters, mixed case & number"
+                        placeholder={t.auth.passwordRequirementsPlaceholder}
                         className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-10 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((v) => !v)}
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
                         className="absolute top-2 right-2 rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                       >
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -748,7 +737,7 @@ export function AuthViews({
                       htmlFor="signup-confirm-password"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                     >
-                      Confirm Password
+                      {t.auth.confirmPassword}
                     </label>
                     <div className="relative mt-1.5">
                       <Lock
@@ -762,13 +751,15 @@ export function AuthViews({
                         required
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="Re-enter your password"
+                        placeholder={t.auth.reenterPasswordPlaceholder}
                         className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-10 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                       <button
                         type="button"
                         onClick={() => setShowConfirmPassword((v) => !v)}
-                        aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                        aria-label={
+                          showConfirmPassword ? t.auth.hideConfirmPassword : t.auth.showConfirmPassword
+                        }
                         className="absolute top-2 right-2 rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                       >
                         {showConfirmPassword ? (
@@ -786,18 +777,18 @@ export function AuthViews({
                     className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
                   >
                     {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                    <span>{submitting ? 'Creating account...' : 'Create Account'}</span>
+                    <span>{submitting ? t.auth.creatingAccount : t.auth.createAccountButton}</span>
                   </button>
                 </form>
 
                 <p className="mt-6 text-center text-sm text-slate-600 dark:text-slate-400">
-                  Already have an account?{' '}
+                  {t.auth.alreadyHaveAccount}{' '}
                   <button
                     type="button"
                     onClick={() => onNavigate('login')}
                     className="font-semibold text-sky-700 hover:underline dark:text-sky-400"
                   >
-                    Sign in
+                    {t.auth.signInLink}
                   </button>
                 </p>
               </div>
@@ -811,13 +802,13 @@ export function AuthViews({
                   className="mb-4 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  Back to Sign In
+                  {t.auth.backToSignIn}
                 </button>
                 <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-                  Reset your password
+                  {t.auth.forgotTitle}
                 </h2>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                  Enter the email address associated with your account and we will send a secure Firebase password-reset link.
+                  {t.auth.forgotSubtitle}
                 </p>
 
                 <form onSubmit={handleForgotPasswordSubmit} className="mt-5 space-y-4" noValidate>
@@ -826,7 +817,7 @@ export function AuthViews({
                       htmlFor="forgot-email"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                     >
-                      Email address
+                      {t.auth.emailAddress}
                     </label>
                     <div className="relative mt-1.5">
                       <Mail
@@ -840,7 +831,7 @@ export function AuthViews({
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
+                        placeholder={t.auth.emailPlaceholder}
                         className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                     </div>
@@ -852,7 +843,7 @@ export function AuthViews({
                     className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
                   >
                     {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                    <span>{submitting ? 'Sending link...' : 'Send Password Reset Link'}</span>
+                    <span>{submitting ? t.auth.sendingLink : t.auth.sendResetLink}</span>
                   </button>
                 </form>
               </div>
@@ -866,34 +857,35 @@ export function AuthViews({
                   className="mb-4 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  Back to Sign In
+                  {t.auth.backToSignIn}
                 </button>
                 <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-                  Choose a new password
+                  {t.auth.resetTitle}
                 </h2>
                 {checkingCode ? (
                   <div className="mt-5 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    <span>Validating your password reset link...</span>
+                    <span>{t.auth.validatingResetLink}</span>
                   </div>
                 ) : !oobCode ? (
                   <div className="mt-4 space-y-4">
                     <p className="text-sm text-slate-600 dark:text-slate-300">
-                      Open the password-reset link sent to your email to reach this page with a valid reset token, or request a new reset email.
+                      {t.auth.resetMissingCodeMessage}
                     </p>
                     <button
                       type="button"
                       onClick={() => onNavigate('forgot-password')}
                       className="inline-flex min-h-[40px] items-center rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 dark:bg-sky-500 dark:text-slate-950"
                     >
-                      Request Password Reset Email
+                      {t.auth.requestResetEmailButton}
                     </button>
                   </div>
                 ) : (
                   <form onSubmit={handleResetPasswordSubmit} className="mt-4 space-y-4" noValidate>
                     {resetEmailTarget && (
                       <p className="text-xs text-slate-600 dark:text-slate-400">
-                        Resetting password for <strong className="text-slate-900 dark:text-white">{resetEmailTarget}</strong>
+                        {t.auth.resettingPasswordFor}{' '}
+                        <strong className="text-slate-900 dark:text-white">{resetEmailTarget}</strong>
                       </p>
                     )}
                     <div>
@@ -901,7 +893,7 @@ export function AuthViews({
                         htmlFor="reset-new-password"
                         className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                       >
-                        New Password
+                        {t.auth.newPassword}
                       </label>
                       <div className="relative mt-1.5">
                         <Lock
@@ -915,13 +907,13 @@ export function AuthViews({
                           required
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
-                          placeholder="At least 8 characters, mixed case & number"
+                          placeholder={t.auth.passwordRequirementsPlaceholder}
                           className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-10 pl-9 text-sm text-slate-900 focus:border-sky-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword((v) => !v)}
-                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
                           className="absolute top-2 right-2 rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                         >
                           {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -934,7 +926,7 @@ export function AuthViews({
                         htmlFor="reset-confirm-password"
                         className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                       >
-                        Confirm New Password
+                        {t.auth.confirmNewPassword}
                       </label>
                       <div className="relative mt-1.5">
                         <Lock
@@ -948,13 +940,17 @@ export function AuthViews({
                           required
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
-                          placeholder="Re-enter your new password"
+                          placeholder={t.auth.reenterNewPasswordPlaceholder}
                           className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-10 pl-9 text-sm text-slate-900 focus:border-sky-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                         />
                         <button
                           type="button"
                           onClick={() => setShowConfirmPassword((v) => !v)}
-                          aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                          aria-label={
+                            showConfirmPassword
+                              ? t.auth.hideConfirmPassword
+                              : t.auth.showConfirmPassword
+                          }
                           className="absolute top-2 right-2 rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                         >
                           {showConfirmPassword ? (
@@ -972,7 +968,7 @@ export function AuthViews({
                       className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-60 dark:bg-sky-500 dark:text-slate-950"
                     >
                       {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                      <span>{submitting ? 'Updating password...' : 'Update Password'}</span>
+                      <span>{submitting ? t.auth.updatingPassword : t.auth.updatePassword}</span>
                     </button>
                   </form>
                 )}
@@ -985,18 +981,16 @@ export function AuthViews({
                   <Mail className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <h2 className="mt-4 font-display text-xl font-bold text-slate-900 dark:text-white">
-                  Verify your email address
+                  {t.auth.verifyTitle}
                 </h2>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                  {user?.email
-                    ? `We sent a verification email to ${user.email}. Click the link in that email to activate your LifeBridge AI workspace.`
-                    : 'Sign in and click the verification link in your inbox to continue.'}
+                  {user?.email ? t.auth.verifySentMessage(user.email) : t.auth.verifyFallbackMessage}
                 </p>
 
                 {checkingCode && (
                   <div className="mt-4 flex items-center gap-2 text-sm text-sky-700 dark:text-sky-400">
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    <span>Completing email verification...</span>
+                    <span>{t.auth.completingVerification}</span>
                   </div>
                 )}
 
@@ -1012,7 +1006,9 @@ export function AuthViews({
                     ) : (
                       <RefreshCw className="h-4 w-4" aria-hidden="true" />
                     )}
-                    <span>{isEmailVerified ? 'Continue to App' : "I've Verified — Refresh"}</span>
+                    <span>
+                      {isEmailVerified ? t.auth.continueToApp : t.auth.iveVerifiedRefresh}
+                    </span>
                   </button>
 
                   <button
@@ -1022,8 +1018,8 @@ export function AuthViews({
                     className="inline-flex min-h-[42px] items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   >
                     {resendCooldown > 0
-                      ? `Resend in ${resendCooldown}s`
-                      : 'Resend Verification Email'}
+                      ? t.auth.resendInSeconds(resendCooldown)
+                      : t.auth.resendVerificationEmail}
                   </button>
                 </div>
 
@@ -1036,7 +1032,7 @@ export function AuthViews({
                     }}
                     className="font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                   >
-                    Sign out and use another account
+                    {t.auth.signOutUseAnotherAccount}
                   </button>
                 </div>
               </div>

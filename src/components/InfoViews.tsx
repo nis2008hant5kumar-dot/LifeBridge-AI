@@ -1,50 +1,21 @@
+import { useLanguage } from '../context/LanguageContext';
 import type { HealthStatus, SupportedLanguage, TextScale } from '../types/lifebridge';
+import { LanguageSelector } from './LanguageSelector';
 
-export function HowItWorksView() {
-  const steps = [
-    {
-      num: '01',
-      title: 'Input Validation & Safety Pre-Screening',
-      detail:
-        'Before any AI model runs, LifeBridge AI validates text bounds or file magic-byte signatures (PNG, JPEG, WEBP, PDF, TXT), checks for immediate danger signals so emergency guidance is never delayed, and flags prompt-injection patterns.',
-    },
-    {
-      num: '02',
-      title: 'Secure Content Extraction',
-      detail:
-        'Plain-text files decode as UTF-8, digital PDFs extract text server-side via pdf-parse, and images or scanned PDFs route explicitly through Gemini multimodal extraction—returning a clear error if unreadable.',
-    },
-    {
-      num: '03',
-      title: 'Gemini Structured Analysis',
-      detail:
-        'Using the official @google/genai SDK on the server, Gemini summarizes the source in plain language and outputs schema-validated JSON separating direct source quotes from inferred interpretations.',
-    },
-    {
-      num: '04',
-      title: 'Multi-Stage Evidence Verification',
-      detail:
-        'A separate verification engine checks every quote verbatim against the submitted source, validates dates and contact details deterministically, detects contradictions, and optionally runs Google Search grounding—never trusting AI confidence alone.',
-    },
-    {
-      num: '05',
-      title: 'Action Eligibility & Safety Gate',
-      detail:
-        'Suggested next steps are organized into Do Now, Do Next, Follow Up, and Needs Confirmation. Actions relying on unverified or contradictory claims cannot display a Verified badge.',
-    },
-  ];
+export function HowItWorksView({ language }: { language?: SupportedLanguage }) {
+  const { t } = useLanguage(language);
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
       <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-        How LifeBridge AI Works
+        {t.info.howItWorksTitle}
       </h1>
       <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
-        Designed around a strict separation between AI extraction and deterministic verification.
+        {t.info.howItWorksSubtitle}
       </p>
 
       <div className="mt-6 divide-y divide-slate-200 dark:divide-slate-800">
-        {steps.map((step) => (
+        {t.info.howItWorksSteps.map((step) => (
           <div key={step.num} className="flex gap-4 py-4 first:pt-0 last:pb-0">
             <span className="font-mono text-sm font-semibold tabular-nums text-sky-700 dark:text-sky-400">
               {step.num}
@@ -64,46 +35,24 @@ export function HowItWorksView() {
   );
 }
 
-export function PrivacyAndSafetyView() {
+export function PrivacyAndSafetyView({ language }: { language?: SupportedLanguage }) {
+  const { t } = useLanguage(language);
+
   return (
     <div className="space-y-6">
       <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
         <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-          Privacy, Retention & Safety Commitments
+          {t.info.privacyTitle}
         </h1>
         <div className="mt-4 space-y-4 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-          <div>
-            <h2 className="font-display font-semibold text-slate-900 dark:text-white">
-              Transient Processing by Default
-            </h2>
-            <p className="mt-1">
-              Submitted messages, uploaded images, and documents are processed in server memory only for the duration of your request and are not saved to any server database or disk.
-            </p>
-          </div>
-          <div>
-            <h2 className="font-display font-semibold text-slate-900 dark:text-white">
-              Opt-In Account & Browser Persistence & Deletion
-            </h2>
-            <p className="mt-1">
-              Authentication uses Firebase Authentication with verified email access. Minimal profile data (name, email, language preference) is stored per account. Saved Reports are strictly opt-in, scoped to your verified user ID, and wiped locally on sign-out. You can delete individual reports or permanently delete your account at any time.
-            </p>
-          </div>
-          <div>
-            <h2 className="font-display font-semibold text-slate-900 dark:text-white">
-              External Processing Disclosure
-            </h2>
-            <p className="mt-1">
-              Text or documents you submit are sent from our backend server to the Google Gemini API to generate structured analysis. If you enable external verification (and it is configured on the server), short extracted claims are checked via Google Search grounding. Do not submit classified or regulated sensitive records unless your deployment environment permits it.
-            </p>
-          </div>
-          <div>
-            <h2 className="font-display font-semibold text-slate-900 dark:text-white">
-              Emergency, Medical & Legal Boundaries
-            </h2>
-            <p className="mt-1">
-              LifeBridge AI is an AI assistance tool, not an official emergency service, healthcare provider, or legal advisor. It never automatically dials emergency numbers, files legal documents, or contacts third parties on your behalf.
-            </p>
-          </div>
+          {t.info.privacySections.map((sec) => (
+            <div key={sec.title}>
+              <h2 className="font-display font-semibold text-slate-900 dark:text-white">
+                {sec.title}
+              </h2>
+              <p className="mt-1">{sec.body}</p>
+            </div>
+          ))}
         </div>
       </section>
     </div>
@@ -137,117 +86,117 @@ export function SettingsAndAccessibilityView({
   onSetExternalVerification,
   health,
 }: SettingsViewProps) {
+  const { t } = useLanguage(language);
+
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
       <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-        Settings & Accessibility
+        {t.info.settingsTitle}
       </h1>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-        Customize appearance, typography scale, language, and verification behavior. Preferences persist locally in your browser.
+        {t.info.settingsSubtitle}
       </p>
 
       <div className="mt-6 divide-y divide-slate-200 dark:divide-slate-800">
         <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm font-semibold text-slate-900 dark:text-white">Color Theme</p>
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t.info.colorThemeTitle}
+            </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Switch between high-legibility light mode and low-glare dark mode.
+              {t.info.colorThemeDesc}
             </p>
           </div>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
-            {(['light', 'dark'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => onSetTheme(t)}
-                className={`min-h-[36px] rounded-md px-3 py-1 text-xs font-medium capitalize ${
-                  theme === t
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-semibold text-slate-900 dark:text-white">Interface & Output Language</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Choose English or Hindi (हिन्दी). Dates, numbers, and verification statuses stay preserved.
-            </p>
-          </div>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
-            <button
-              type="button"
-              onClick={() => onSetLanguage('en')}
-              className={`min-h-[36px] rounded-md px-3 py-1 text-xs font-medium ${
-                language === 'en'
-                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              English
-            </button>
-            <button
-              type="button"
-              onClick={() => onSetLanguage('hi')}
-              className={`min-h-[36px] rounded-md px-3 py-1 text-xs font-medium ${
-                language === 'hi'
-                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              हिन्दी (Hindi)
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-semibold text-slate-900 dark:text-white">Text Size Scaling</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Scale readable body and checklist text without breaking layout.
-            </p>
-          </div>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
+          <div className="inline-flex gap-1 rounded-lg border border-slate-300 bg-slate-200/80 p-1 shadow-inner dark:border-slate-700 dark:bg-slate-900">
             {(
               [
-                { id: 'standard', label: 'Standard' },
-                { id: 'large', label: 'Large' },
-                { id: 'xlarge', label: 'Extra Large' },
+                { id: 'light', label: t.info.themeLight },
+                { id: 'dark', label: t.info.themeDark },
               ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onSetTextScale(opt.id)}
-                className={`min-h-[36px] rounded-md px-3 py-1 text-xs font-medium whitespace-nowrap ${
-                  textScale === opt.id
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+            ).map((opt) => {
+              const active = theme === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onSetTheme(opt.id)}
+                  className={`min-h-[38px] rounded-md border px-3 py-1 text-xs transition-colors ${
+                    active
+                      ? 'border-sky-600/80 bg-white font-semibold text-slate-950 shadow-[inset_0_-2px_0_0_#0284c7,0_1px_2px_rgba(15,23,42,0.08)] dark:border-sky-400/80 dark:bg-sky-500/20 dark:text-sky-100 dark:shadow-[inset_0_-2px_0_0_#38bdf8]'
+                      : 'border-transparent bg-transparent font-medium text-slate-700 hover:bg-slate-100/90 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t.info.languageTitle}
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t.info.languageDesc}
+            </p>
+          </div>
+          <LanguageSelector language={language} onChangeLanguage={onSetLanguage} fullLabels />
+        </div>
+
+        <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t.info.textScaleTitle}
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t.info.textScaleDesc}
+            </p>
+          </div>
+          <div className="inline-flex gap-1 rounded-lg border border-slate-300 bg-slate-200/80 p-1 shadow-inner dark:border-slate-700 dark:bg-slate-900">
+            {(
+              [
+                { id: 'standard', label: t.info.textScaleOptions.standard },
+                { id: 'large', label: t.info.textScaleOptions.large },
+                { id: 'xlarge', label: t.info.textScaleOptions.xlarge },
+              ] as const
+            ).map((opt) => {
+              const active = textScale === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onSetTextScale(opt.id)}
+                  className={`min-h-[38px] rounded-md border px-3 py-1 text-xs whitespace-nowrap transition-colors ${
+                    active
+                      ? 'border-sky-600/80 bg-white font-semibold text-slate-950 shadow-[inset_0_-2px_0_0_#0284c7,0_1px_2px_rgba(15,23,42,0.08)] dark:border-sky-400/80 dark:bg-sky-500/20 dark:text-sky-100 dark:shadow-[inset_0_-2px_0_0_#38bdf8]'
+                      : 'border-transparent bg-transparent font-medium text-slate-700 hover:bg-slate-100/90 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
         <div className="flex items-center justify-between gap-4 py-4">
           <div>
-            <p className="text-sm font-semibold text-slate-900 dark:text-white">Enhanced Border Contrast</p>
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t.info.highContrastTitle}
+            </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Increase visual distinction on borders and focus indicators.
+              {t.info.highContrastDesc}
             </p>
           </div>
           <input
             type="checkbox"
             checked={highContrast}
             onChange={(e) => onSetHighContrast(e.target.checked)}
-            aria-label="Enable enhanced border contrast"
+            aria-label={t.info.highContrastAria}
             className="h-5 w-5 rounded border-slate-300 text-sky-700"
           />
         </div>
@@ -255,19 +204,19 @@ export function SettingsAndAccessibilityView({
         <div className="flex items-center justify-between gap-4 py-4">
           <div>
             <p className="text-sm font-semibold text-slate-900 dark:text-white">
-              External Web Verification Preference
+              {t.info.externalVerificationTitle}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {health?.externalVerificationAvailable
-                ? 'Server supports Google Search grounding when requested.'
-                : 'Server external search grounding is off; internal verification still runs.'}
+                ? t.info.externalVerificationDescOn
+                : t.info.externalVerificationDescOff}
             </p>
           </div>
           <input
             type="checkbox"
             checked={enableExternalVerification}
             onChange={(e) => onSetExternalVerification(e.target.checked)}
-            aria-label="Attempt external web verification when available"
+            aria-label={t.info.externalVerificationAria}
             className="h-5 w-5 rounded border-slate-300 text-sky-700"
           />
         </div>

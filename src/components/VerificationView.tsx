@@ -15,6 +15,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useLanguage } from '../context/LanguageContext';
+import type { TranslationCatalog } from '../i18n/translations';
 import type {
   SupportedLanguage,
   VerificationStatus,
@@ -32,12 +34,18 @@ interface VerificationViewProps {
   onGoToAnalyze: () => void;
 }
 
-function StatusLabel({ status }: { status: VerificationStatus }) {
+function StatusLabel({
+  status,
+  labels,
+}: {
+  status: VerificationStatus;
+  labels: TranslationCatalog['verification']['statusLabels'];
+}) {
   if (status === 'verified') {
     return (
       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-        Verified
+        {labels.verified}
       </span>
     );
   }
@@ -45,7 +53,7 @@ function StatusLabel({ status }: { status: VerificationStatus }) {
     return (
       <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400">
         <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-        Partially Verified (Source Match)
+        {labels.partially_verified}
       </span>
     );
   }
@@ -53,14 +61,14 @@ function StatusLabel({ status }: { status: VerificationStatus }) {
     return (
       <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 dark:text-red-400">
         <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-        Contradicted
+        {labels.contradicted}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
       <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-      Unverified
+      {labels.unverified}
     </span>
   );
 }
@@ -75,6 +83,7 @@ export function VerificationView({
   onGoToChecklist,
   onGoToAnalyze,
 }: VerificationViewProps) {
+  const { t } = useLanguage(language);
   const [showOriginalSource, setShowOriginalSource] = useState(false);
 
   if (!report) {
@@ -82,23 +91,27 @@ export function VerificationView({
       <section className="rounded-xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
         <ShieldCheck className="mx-auto h-10 w-10 text-slate-400 dark:text-slate-500" aria-hidden="true" />
         <h2 className="mt-3 font-display text-lg font-semibold text-slate-900 dark:text-white">
-          No verification report yet
+          {t.verification.emptyTitle}
         </h2>
         <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600 dark:text-slate-400">
-          Submit text, an image, a document, or a voice transcript to inspect extracted evidence, contradictions, and verification results.
+          {t.verification.emptyDescription}
         </p>
         <button
           type="button"
           onClick={onGoToAnalyze}
           className="mt-5 inline-flex min-h-[40px] items-center rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 dark:bg-sky-500 dark:text-slate-950"
         >
-          Analyze Information
+          {t.verification.emptyCta}
         </button>
       </section>
     );
   }
 
   const { analysis, emergencyAssessment, promptInjectionAssessment, verificationSummary } = report;
+  const categoryLabel =
+    t.verification.categories[analysis.category] ?? analysis.category.replace(/_/g, ' ');
+  const confidenceLabel =
+    t.verification.confidenceValues[analysis.overallConfidence] ?? analysis.overallConfidence;
 
   return (
     <div className="space-y-6">
@@ -117,15 +130,15 @@ export function VerificationView({
             <div className="space-y-1.5 text-sm">
               <p className="font-semibold">
                 {emergencyAssessment.severity === 'immediate_danger'
-                  ? 'Immediate Danger Warning — Contact Local Emergency Services'
+                  ? t.verification.emergencyImmediate
                   : emergencyAssessment.severity === 'urgent_caution'
-                  ? 'Urgent Caution Detected — Confirm Through Official Channels'
-                  : 'Urgency Language Detected — Severity Cannot Be Determined Automatically'}
+                  ? t.verification.emergencyUrgent
+                  : t.verification.emergencyIndeterminate}
               </p>
               <p>{emergencyAssessment.guidance}</p>
               {emergencyAssessment.indicators.length > 0 && (
                 <p className="text-xs">
-                  Indicators: {emergencyAssessment.indicators.join(' · ')}
+                  {t.verification.indicatorsLabel} {emergencyAssessment.indicators.join(' · ')}
                 </p>
               )}
               {emergencyAssessment.medicalLegalNotice && (
@@ -146,11 +159,9 @@ export function VerificationView({
           <div className="flex items-start gap-3">
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <div>
-              <p className="font-semibold">
-                Untrusted instruction patterns detected and neutralized
-              </p>
+              <p className="font-semibold">{t.verification.promptInjectionTitle}</p>
               <p className="mt-1 text-xs">
-                The submitted input contained directive-style text ({promptInjectionAssessment.patterns.join(', ')}). LifeBridge AI treated the submission strictly as untrusted data and routed affected action items to Needs Confirmation.
+                {t.verification.promptInjectionBody(promptInjectionAssessment.patterns.join(', '))}
               </p>
             </div>
           </div>
@@ -162,15 +173,19 @@ export function VerificationView({
         <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-start lg:justify-between dark:border-slate-800">
           <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-medium capitalize text-sky-700 dark:text-sky-400">
-                {analysis.category.replace(/_/g, ' ')}
+              <span className="font-medium text-sky-700 dark:text-sky-400">{categoryLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {t.verification.confidenceLabel} {confidenceLabel}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="capitalize">Confidence: {analysis.overallConfidence}</span>
+              <span className="font-mono tabular-nums">
+                {new Date(report.analyzedAt).toLocaleString()}
+              </span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">{new Date(report.analyzedAt).toLocaleString()}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono text-[11px]">ID: {report.requestId.slice(0, 8)}</span>
+              <span className="font-mono text-[11px]">
+                {t.verification.idLabel} {report.requestId.slice(0, 8)}
+              </span>
             </div>
             <h1 className="font-display text-xl font-bold text-slate-900 [text-wrap:balance] sm:text-2xl dark:text-white">
               {analysis.reportTitle}
@@ -186,10 +201,10 @@ export function VerificationView({
             >
               <Languages className="h-3.5 w-3.5" aria-hidden="true" />
               {isTranslating
-                ? 'Translating...'
+                ? t.verification.translating
                 : language === 'en'
-                ? 'Translate to हिन्दी'
-                : 'Translate to English'}
+                ? t.verification.translateToHindi
+                : t.verification.translateToEnglish}
             </button>
 
             <button
@@ -198,8 +213,11 @@ export function VerificationView({
               onClick={onRerunVerification}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 whitespace-nowrap shrink-0 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${isVerifying ? 'animate-spin' : ''}`} aria-hidden="true" />
-              {isVerifying ? 'Checking...' : 'Re-verify'}
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isVerifying ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              {isVerifying ? t.verification.checking : t.verification.reverify}
             </button>
 
             <button
@@ -207,7 +225,7 @@ export function VerificationView({
               onClick={onGoToChecklist}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-sky-700 px-3.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 hover:bg-sky-800 dark:bg-sky-500 dark:text-slate-950"
             >
-              View Action Checklist
+              {t.verification.viewActionChecklist}
             </button>
           </div>
         </div>
@@ -215,14 +233,14 @@ export function VerificationView({
         <div className="mt-5 space-y-4">
           <div>
             <h2 className="text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">
-              Plain-Language Summary
+              {t.verification.summaryHeading}
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
               {analysis.summary}
             </p>
             {report.language !== 'en' && (
               <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                Translated for readability only. Translation does not verify underlying claims.
+                {t.verification.translationDisclaimer}
               </p>
             )}
           </div>
@@ -230,25 +248,33 @@ export function VerificationView({
           {/* 4-column Verification Metrics */}
           <div className="grid grid-cols-2 gap-4 border-t border-slate-200 pt-4 sm:grid-cols-4 dark:border-slate-800">
             <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Verified</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {t.verification.metrics.verified}
+              </p>
               <p className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
                 {verificationSummary.verifiedCount}
               </p>
             </div>
             <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Source-Matched</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {t.verification.metrics.sourceMatched}
+              </p>
               <p className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-amber-700 dark:text-amber-400">
                 {verificationSummary.partiallyVerifiedCount}
               </p>
             </div>
             <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Unverified</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {t.verification.metrics.unverified}
+              </p>
               <p className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                 {verificationSummary.unverifiedCount}
               </p>
             </div>
             <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Contradicted</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {t.verification.metrics.contradicted}
+              </p>
               <p className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-red-700 dark:text-red-400">
                 {verificationSummary.contradictedCount}
               </p>
@@ -259,7 +285,9 @@ export function VerificationView({
             <p className="font-medium">{verificationSummary.summaryNote}</p>
             {verificationSummary.fabricatedCitationsBlocked > 0 && (
               <p className="mt-1 text-amber-700 dark:text-amber-400">
-                Verification guard stripped {verificationSummary.fabricatedCitationsBlocked} ungrounded quote(s) or model-invented reference(s) that could not be confirmed in the source text.
+                {t.verification.fabricatedCitationsBlocked(
+                  verificationSummary.fabricatedCitationsBlocked,
+                )}
               </p>
             )}
           </div>
@@ -271,7 +299,7 @@ export function VerificationView({
         verificationSummary.deterministicFlags.length > 0) && (
         <section className="rounded-xl border border-red-200 bg-white p-6 dark:border-red-900/60 dark:bg-slate-900">
           <h2 className="font-display text-base font-semibold text-red-800 dark:text-red-300">
-            Contradictions and Consistency Checks
+            {t.verification.contradictionsHeading}
           </h2>
           <ul className="mt-3 space-y-2 text-sm text-slate-800 dark:text-slate-200">
             {verificationSummary.contradictionsDetected.map((c, idx) => (
@@ -294,10 +322,13 @@ export function VerificationView({
       <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
           <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-            Claim-by-Claim Verification Breakdown
+            {t.verification.breakdownHeading}
           </h2>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            External checks: {verificationSummary.externalVerificationAvailable ? 'Enabled' : 'Not independently verified'}
+            {t.verification.externalChecksLabel}{' '}
+            {verificationSummary.externalVerificationAvailable
+              ? t.verification.externalEnabled
+              : t.verification.externalNotVerified}
           </span>
         </div>
 
@@ -305,9 +336,9 @@ export function VerificationView({
           {analysis.verificationResults.map((item, idx) => (
             <div key={idx} className="py-4 first:pt-3 last:pb-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <StatusLabel status={item.status} />
+                <StatusLabel status={item.status} labels={t.verification.statusLabels} />
                 <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                  Method: {item.method.replace(/_/g, ' ')}
+                  {t.verification.methodLabel} {item.method.replace(/_/g, ' ')}
                   {item.retrievedAt ? ` · ${new Date(item.retrievedAt).toLocaleTimeString()}` : ''}
                 </span>
               </div>
@@ -341,12 +372,12 @@ export function VerificationView({
       {/* Extracted Facts vs Interpretations */}
       <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
         <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-          Extracted Facts vs. AI Interpretations
+          {t.verification.factsVsInterpretationsHeading}
         </h2>
         <div className="mt-3 divide-y divide-slate-200 dark:divide-slate-800">
           {analysis.sourceFacts.length === 0 ? (
             <p className="py-3 text-sm text-slate-500 dark:text-slate-400">
-              No discrete factual claims were extracted.
+              {t.verification.noDiscreteFacts}
             </p>
           ) : (
             analysis.sourceFacts.map((fact, idx) => (
@@ -359,19 +390,24 @@ export function VerificationView({
                         : 'text-sky-700 dark:text-sky-400'
                     }`}
                   >
-                    {fact.isInterpretation ? 'AI Interpretation' : 'Direct Source Fact'}
+                    {fact.isInterpretation
+                      ? t.verification.aiInterpretation
+                      : t.verification.directSourceFact}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span className="capitalize">Status: {fact.status}</span>
+                  <span>
+                    {t.verification.statusLabel}{' '}
+                    {t.verification.factStatusValues[fact.status] ?? fact.status}
+                  </span>
                 </div>
                 <p className="mt-1 text-sm text-slate-900 dark:text-slate-100">{fact.claim}</p>
                 {fact.sourceEvidence ? (
                   <p className="mt-1 font-mono text-xs text-slate-600 dark:text-slate-400">
-                    Evidence: &ldquo;{fact.sourceEvidence}&rdquo;
+                    {t.verification.evidenceLabel} &ldquo;{fact.sourceEvidence}&rdquo;
                   </p>
                 ) : (
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    No verbatim quote confirmed in submitted source.
+                    {t.verification.noVerbatimQuote}
                   </p>
                 )}
               </div>
@@ -385,14 +421,18 @@ export function VerificationView({
         <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
           <h2 className="flex items-center gap-2 font-display text-base font-semibold text-slate-900 dark:text-white">
             <Calendar className="h-4 w-4 text-slate-500" aria-hidden="true" />
-            Dates, Locations & Organizations
+            {t.verification.entitiesHeading}
           </h2>
 
           <div className="mt-4 space-y-4 text-sm">
             <div>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Important Dates</p>
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {t.verification.importantDates}
+              </p>
               {analysis.importantDates.length === 0 ? (
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">None extracted.</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {t.verification.noneExtracted}
+                </p>
               ) : (
                 <ul className="mt-1.5 space-y-1.5">
                   {analysis.importantDates.map((d, idx) => (
@@ -410,10 +450,12 @@ export function VerificationView({
             <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
                 <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                Locations
+                {t.verification.locations}
               </p>
               {analysis.locations.length === 0 ? (
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">None mentioned.</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {t.verification.noneMentioned}
+                </p>
               ) : (
                 <ul className="mt-1.5 space-y-1.5 text-xs">
                   {analysis.locations.map((loc, idx) => (
@@ -429,10 +471,12 @@ export function VerificationView({
             <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
                 <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Organizations & Contacts
+                {t.verification.organizationsAndContacts}
               </p>
               {analysis.organizations.length === 0 ? (
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">None identified.</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {t.verification.noneIdentified}
+                </p>
               ) : (
                 <ul className="mt-1.5 space-y-1.5 text-xs">
                   {analysis.organizations.map((org, idx) => (
@@ -450,17 +494,17 @@ export function VerificationView({
 
         <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
           <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-            Missing Information & Where to Verify
+            {t.verification.missingAndVerifyHeading}
           </h2>
 
           <div className="mt-4 space-y-4 text-sm">
             <div>
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Missing or Unclear Details
+                {t.verification.missingOrUnclear}
               </p>
               {analysis.missingInformation.length === 0 ? (
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  No major gaps flagged.
+                  {t.verification.noMajorGaps}
                 </p>
               ) : (
                 <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-slate-300">
@@ -473,11 +517,11 @@ export function VerificationView({
 
             <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Recommended Official Sources to Check
+                {t.verification.recommendedOfficialSources}
               </p>
               {analysis.recommendedOfficialSources.length === 0 ? (
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Contact the issuing organization directly.
+                  {t.verification.contactIssuingOrg}
                 </p>
               ) : (
                 <ul className="mt-1.5 space-y-2 text-xs">
@@ -501,17 +545,19 @@ export function VerificationView({
 
       {/* Original Submitted Text Toggle */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <span className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
             <FileText className="h-4 w-4" aria-hidden="true" />
-            Original Source Preview ({report.extractionMethod.replace(/_/g, ' ')})
+            {t.verification.originalSourcePreview} ({report.extractionMethod.replace(/_/g, ' ')})
           </span>
           <button
             type="button"
             onClick={() => setShowOriginalSource((v) => !v)}
             className="text-xs font-semibold text-sky-700 hover:underline dark:text-sky-400"
           >
-            {showOriginalSource ? 'Hide Original Text' : 'Show Original Text'}
+            {showOriginalSource
+              ? t.verification.hideOriginalText
+              : t.verification.showOriginalText}
           </button>
         </div>
         {showOriginalSource && (

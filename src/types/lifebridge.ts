@@ -175,6 +175,9 @@ export interface UserProfileSummary {
   displayName: string;
   emailVerified: boolean;
   authProvider: 'password' | 'google.com';
+  linkedProviders: string[];
+  hasPasswordProvider: boolean;
+  hasGoogleProvider: boolean;
   photoURL: string | null;
 }
 

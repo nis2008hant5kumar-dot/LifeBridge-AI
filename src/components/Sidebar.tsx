@@ -10,7 +10,8 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { UI_COPY } from '../data/demoScenarios';
+import { useLanguage } from '../context/LanguageContext';
+import type { TranslationCatalog } from '../i18n/translations';
 import type { NavSection, SupportedLanguage, UserProfileSummary } from '../types/lifebridge';
 
 interface SidebarProps {
@@ -26,7 +27,7 @@ interface SidebarProps {
 
 const NAV_ITEMS: Array<{
   id: NavSection;
-  key: keyof (typeof UI_COPY)['en']['nav'];
+  key: keyof TranslationCatalog['nav'];
   icon: typeof LayoutDashboard;
   requiresReport?: boolean;
 }> = [
@@ -51,7 +52,7 @@ export function Sidebar({
   onCloseMobile,
   profile,
 }: SidebarProps) {
-  const copy = UI_COPY[language];
+  const { t } = useLanguage(language);
 
   const handleSelect = (id: NavSection) => {
     onSelectSection(id);
@@ -65,28 +66,28 @@ export function Sidebar({
           <div className="flex items-center gap-2.5">
             <img
               src="/assets/aistudio/Neon_LifeBridge_AI_Icon_f65dc833.png"
-              alt="LifeBridge AI"
+              alt={t.common.brand}
               className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-xs ring-1 ring-slate-200/80 dark:ring-slate-700/80"
             />
             <span className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap dark:text-slate-100">
-              {copy.brand}
+              {t.common.brand}
             </span>
           </div>
           <button
             type="button"
             onClick={onCloseMobile}
             className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-            aria-label="Close navigation menu"
+            aria-label={t.common.closeNavMenu}
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <nav aria-label="Main navigation" className="mt-5 space-y-1">
+        <nav aria-label={t.common.mainNavigationLabel} className="mt-5 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
-            const label = copy.nav[item.key];
+            const label = t.nav[item.key];
             const disabledHint = item.requiresReport && !hasReport;
 
             return (
@@ -152,8 +153,8 @@ export function Sidebar({
         )}
 
         <div>
-          <p className="font-medium text-slate-800 dark:text-slate-200">{copy.tagline}</p>
-          <p className="mt-1">{copy.disclaimer}</p>
+          <p className="font-medium text-slate-800 dark:text-slate-200">{t.common.tagline}</p>
+          <p className="mt-1">{t.sidebar.disclaimer}</p>
         </div>
       </div>
     </div>
@@ -166,7 +167,12 @@ export function Sidebar({
       </aside>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation drawer">
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.common.navigationDrawerLabel}
+        >
           <div
             className="fixed inset-0 bg-slate-950/60"
             onClick={onCloseMobile}

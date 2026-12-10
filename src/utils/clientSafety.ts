@@ -1,4 +1,9 @@
-import type { SavedReportEntry, TextScale, VerifiedAnalysisReport } from '../types/lifebridge';
+import type {
+  SavedReportEntry,
+  SupportedLanguage,
+  TextScale,
+  VerifiedAnalysisReport,
+} from '../types/lifebridge';
 
 const IMMEDIATE_DANGER_CLIENT_REGEX =
   /\b(house fire|building fire|on fire|gas leak|carbon monoxide|not breathing|unconscious|chest pain|heart attack|stroke symptoms|severe bleeding|active shooter|gunfire|trapped in flood|rising floodwater|building collapse|electrocution|suicidal|kill myself)\b/i;
@@ -57,10 +62,28 @@ export function formatChecklistForCopy(report: VerifiedAnalysisReport): string {
 }
 
 const THEME_KEY = 'lifebridge_theme';
+const LANGUAGE_KEY = 'lifebridge_language';
 const TEXT_SCALE_KEY = 'lifebridge_text_scale';
 const HIGH_CONTRAST_KEY = 'lifebridge_high_contrast';
 const OPT_IN_SAVE_KEY = 'lifebridge_save_opt_in';
 const SAVED_REPORTS_KEY = 'lifebridge_saved_reports';
+
+export function loadLanguagePreference(): SupportedLanguage {
+  try {
+    const val = localStorage.getItem(LANGUAGE_KEY);
+    return val === 'hi' ? 'hi' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+export function saveLanguagePreference(language: SupportedLanguage): void {
+  try {
+    localStorage.setItem(LANGUAGE_KEY, language);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function loadThemePreference(): 'light' | 'dark' {
   try {

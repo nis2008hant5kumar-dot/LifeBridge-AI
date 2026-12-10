@@ -1,3 +1,4 @@
+import { TRANSLATIONS } from '../i18n/translations';
 import type { SupportedLanguage } from '../types/lifebridge';
 
 export interface DemoScenario {
@@ -80,47 +81,23 @@ export const UI_COPY: Record<
   }
 > = {
   en: {
-    brand: 'LifeBridge AI',
-    tagline: 'From Chaos to Action.',
-    supporting: 'Understand complex information. Verify what matters. Take the next step.',
-    headline: 'Turn confusing information into clear next steps.',
-    subheading:
-      'Paste a message, upload a document, or share a notice. LifeBridge AI helps you understand it, check what is known, and decide what to do next.',
-    primaryCta: 'Analyze Information',
-    disclaimer:
-      'This is an AI assistance tool, not an official emergency service. Always confirm critical alerts with local authorities.',
-    nav: {
-      dashboard: 'Dashboard',
-      analyze: 'Analyze Information',
-      verification: 'Verification Results',
-      checklist: 'Action Checklist',
-      saved: 'Saved Reports',
-      how_it_works: 'How It Works',
-      privacy: 'Privacy and Safety',
-      settings: 'Settings and Accessibility',
-      profile: 'My Profile',
-    },
+    brand: TRANSLATIONS.en.common.brand,
+    tagline: `${TRANSLATIONS.en.common.tagline}.`,
+    supporting: TRANSLATIONS.en.workspace.heroSupporting,
+    headline: TRANSLATIONS.en.workspace.heroHeadline,
+    subheading: TRANSLATIONS.en.workspace.heroSubheading,
+    primaryCta: TRANSLATIONS.en.workspace.primaryCta,
+    disclaimer: TRANSLATIONS.en.sidebar.disclaimer,
+    nav: TRANSLATIONS.en.nav,
   },
   hi: {
-    brand: 'LifeBridge AI',
-    tagline: 'अस्पष्टता से स्पष्ट कार्रवाई तक।',
-    supporting: 'जटिल जानकारी को समझें। जो महत्वपूर्ण है उसे जांचें। सुरक्षित अगला कदम उठाएं।',
-    headline: 'भ्रामक जानकारी को स्पष्ट अगले कदमों में बदलें।',
-    subheading:
-      'कोई संदेश पेस्ट करें, दस्तावेज़ अपलोड करें, या सूचना साझा करें। LifeBridge AI आपको इसे समझने, तथ्यों की जांच करने और सुरक्षित निर्णय लेने में मदद करता है।',
-    primaryCta: 'जानकारी का विश्लेषण करें',
-    disclaimer:
-      'यह एक AI सहायता उपकरण है, कोई आधिकारिक आपातकालीन सेवा नहीं। महत्वपूर्ण अलर्ट हमेशा स्थानीय अधिकारियों से सत्यापित करें।',
-    nav: {
-      dashboard: 'डैशबोर्ड',
-      analyze: 'जानकारी विश्लेषण',
-      verification: 'सत्यापन परिणाम',
-      checklist: 'कार्रवाई सूची',
-      saved: 'सहेजी गई रिपोर्ट',
-      how_it_works: 'यह कैसे काम करता है',
-      privacy: 'गोपनीयता और सुरक्षा',
-      settings: 'सेटिंग्स और सुगम्यता',
-      profile: 'मेरी प्रोफ़ाइल',
-    },
+    brand: TRANSLATIONS.hi.common.brand,
+    tagline: `${TRANSLATIONS.hi.common.tagline}।`,
+    supporting: TRANSLATIONS.hi.workspace.heroSupporting,
+    headline: TRANSLATIONS.hi.workspace.heroHeadline,
+    subheading: TRANSLATIONS.hi.workspace.heroSubheading,
+    primaryCta: TRANSLATIONS.hi.workspace.primaryCta,
+    disclaimer: TRANSLATIONS.hi.sidebar.disclaimer,
+    nav: TRANSLATIONS.hi.nav,
   },
 };

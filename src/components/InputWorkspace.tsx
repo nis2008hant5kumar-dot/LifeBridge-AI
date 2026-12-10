@@ -12,7 +12,8 @@ import {
   Upload,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { DEMO_SCENARIOS, UI_COPY } from '../data/demoScenarios';
+import { useLanguage } from '../context/LanguageContext';
+import { DEMO_SCENARIOS } from '../data/demoScenarios';
 import type { HealthStatus, SupportedLanguage } from '../types/lifebridge';
 import { detectImmediateDangerClientSide } from '../utils/clientSafety';
 
@@ -30,13 +31,6 @@ interface InputWorkspaceProps {
   onSubmitText: (text: string, inputType: 'text' | 'voice') => void;
   onSubmitFile: (file: File, inputType: 'image' | 'document') => void;
 }
-
-const PROCESSING_STEPS = [
-  'Validating input and safety indicators',
-  'Extracting readable content securely',
-  'Generating structured plain-language analysis with Gemini',
-  'Cross-checking source evidence and gating action safety',
-];
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -74,7 +68,7 @@ export function InputWorkspace({
   onSubmitText,
   onSubmitFile,
 }: InputWorkspaceProps) {
-  const copy = UI_COPY[language];
+  const { t } = useLanguage(language);
   const [activeTab, setActiveTab] = useState<InputTab>('text');
   const [textInput, setTextInput] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
@@ -119,11 +113,11 @@ export function InputWorkspace({
     if (!file) return;
 
     if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      setLocalError('Unsupported image format. Please upload a PNG, JPEG, or WEBP image.');
+      setLocalError(t.workspace.validation.unsupportedImage);
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setLocalError('Image exceeds the 10 MB size limit.');
+      setLocalError(t.workspace.validation.imageTooLarge);
       return;
     }
     if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
@@ -139,11 +133,11 @@ export function InputWorkspace({
     const isTxtByExt = file.name.toLowerCase().endsWith('.txt');
     const isPdfByExt = file.name.toLowerCase().endsWith('.pdf');
     if (!ALLOWED_DOC_TYPES.includes(file.type) && !isTxtByExt && !isPdfByExt) {
-      setLocalError('Unsupported document format. Please upload a PDF or TXT file.');
+      setLocalError(t.workspace.validation.unsupportedDocument);
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setLocalError('Document exceeds the 10 MB size limit.');
+      setLocalError(t.workspace.validation.documentTooLarge);
       return;
     }
     setSelectedDoc(file);
@@ -173,7 +167,7 @@ export function InputWorkspace({
         setVoiceTranscript(combined.trim());
       };
       rec.onerror = () => {
-        setLocalError('Voice transcription encountered a microphone or browser permission error.');
+        setLocalError(t.workspace.validation.voiceError);
         setIsRecording(false);
       };
       rec.onend = () => {
@@ -183,7 +177,7 @@ export function InputWorkspace({
       rec.start();
       setIsRecording(true);
     } catch {
-      setLocalError('Unable to start browser speech recognition.');
+      setLocalError(t.workspace.validation.voiceStartError);
       setIsRecording(false);
     }
   };
@@ -195,11 +189,11 @@ export function InputWorkspace({
     if (activeTab === 'text') {
       const trimmed = textInput.trim();
       if (trimmed.length < 10) {
-        setLocalError('Please enter at least 10 characters so LifeBridge AI has enough context to analyze.');
+        setLocalError(t.workspace.validation.textTooShort);
         return;
       }
       if (trimmed.length > 25000) {
-        setLocalError('Input exceeds the 25,000-character limit.');
+        setLocalError(t.workspace.validation.textTooLong);
         return;
       }
       onSubmitText(trimmed, 'text');
@@ -209,7 +203,7 @@ export function InputWorkspace({
     if (activeTab === 'voice') {
       const trimmed = voiceTranscript.trim();
       if (trimmed.length < 10) {
-        setLocalError('Please record or enter at least 10 characters of spoken text to analyze.');
+        setLocalError(t.workspace.validation.voiceTooShort);
         return;
       }
       onSubmitText(trimmed, 'voice');
@@ -218,7 +212,7 @@ export function InputWorkspace({
 
     if (activeTab === 'image') {
       if (!selectedImage) {
-        setLocalError('Please select an image file (PNG, JPEG, or WEBP) before analyzing.');
+        setLocalError(t.workspace.validation.noImageSelected);
         return;
       }
       onSubmitFile(selectedImage, 'image');
@@ -227,7 +221,7 @@ export function InputWorkspace({
 
     if (activeTab === 'document') {
       if (!selectedDoc) {
-        setLocalError('Please select a PDF or TXT document before analyzing.');
+        setLocalError(t.workspace.validation.noDocSelected);
         return;
       }
       onSubmitFile(selectedDoc, 'document');
@@ -242,16 +236,16 @@ export function InputWorkspace({
         <section className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
           <div className="max-w-3xl">
             <p className="text-xs font-semibold tracking-wide text-sky-700 dark:text-sky-400">
-              {copy.brand} · {copy.tagline}
+              {t.common.brand} · {t.common.tagline}
             </p>
             <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-slate-900 [text-wrap:balance] sm:text-4xl dark:text-white">
-              {copy.headline}
+              {t.workspace.heroHeadline}
             </h1>
             <p className="mt-3 text-base leading-relaxed text-slate-600 dark:text-slate-300">
-              {copy.subheading}
+              {t.workspace.heroSubheading}
             </p>
             <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-              {copy.supporting}
+              {t.workspace.heroSupporting}
             </p>
           </div>
         </section>
@@ -265,13 +259,9 @@ export function InputWorkspace({
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
             <div className="space-y-1 text-sm">
-              <p className="font-semibold">
-                Immediate safety warning: Potential life-safety emergency indicators detected
-              </p>
-              <p>
-                If someone is in immediate danger, contact your local emergency services right away. Do not wait for AI analysis or external verification before seeking help.
-              </p>
-              <p className="text-xs text-red-800 dark:text-red-300">{copy.disclaimer}</p>
+              <p className="font-semibold">{t.workspace.immediateDangerTitle}</p>
+              <p>{t.workspace.immediateDangerBody}</p>
+              <p className="text-xs text-red-800 dark:text-red-300">{t.sidebar.disclaimer}</p>
             </div>
           </div>
         </div>
@@ -281,24 +271,24 @@ export function InputWorkspace({
         <div className="flex flex-col gap-4 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
           <div>
             <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
-              Submit Information for Analysis & Verification
+              {t.workspace.submitCardTitle}
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Uploads and pasted text are processed transiently and never saved on our servers.
+              {t.workspace.submitCardSubtitle}
             </p>
           </div>
 
           <div
             className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950"
             role="tablist"
-            aria-label="Input mode"
+            aria-label={t.workspace.inputModeAria}
           >
             {(
               [
-                { id: 'text', label: 'Paste Text', icon: FileText },
-                { id: 'image', label: 'Upload Image', icon: ImageIcon },
-                { id: 'document', label: 'Upload Document', icon: Upload },
-                { id: 'voice', label: 'Voice', icon: Mic },
+                { id: 'text', label: t.workspace.tabs.text, icon: FileText },
+                { id: 'image', label: t.workspace.tabs.image, icon: ImageIcon },
+                { id: 'document', label: t.workspace.tabs.document, icon: Upload },
+                { id: 'voice', label: t.workspace.tabs.voice, icon: Mic },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -335,7 +325,7 @@ export function InputWorkspace({
                   htmlFor="source-text-input"
                   className="text-sm font-medium text-slate-800 dark:text-slate-200"
                 >
-                  Message, notice, report, or instructions
+                  {t.workspace.textLabel}
                 </label>
                 <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
                   {textInput.length.toLocaleString()} / 25,000
@@ -349,7 +339,7 @@ export function InputWorkspace({
                   setTextInput(e.target.value);
                   if (localError) setLocalError(null);
                 }}
-                placeholder="Paste a forwarded alert, college or government notice, clinic letter, or multi-step set of instructions..."
+                placeholder={t.workspace.textPlaceholder}
                 className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400"
               />
               {textInput.length > 0 && (
@@ -360,7 +350,7 @@ export function InputWorkspace({
                     className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Clear text
+                    {t.workspace.clearText}
                   </button>
                 </div>
               )}
@@ -372,10 +362,10 @@ export function InputWorkspace({
               <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-700 dark:bg-slate-950">
                 <ImageIcon className="mx-auto h-8 w-8 text-slate-400 dark:text-slate-500" aria-hidden="true" />
                 <p className="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200">
-                  Upload a photo or scan of a notice, letter, or form
+                  {t.workspace.imageUploadTitle}
                 </p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  PNG, JPEG, or WEBP · Maximum 10 MB · Validated by file signature on server
+                  {t.workspace.imageUploadHint}
                 </p>
                 <input
                   ref={imageInputRef}
@@ -390,7 +380,7 @@ export function InputWorkspace({
                   className="mt-4 inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
                 >
                   <Upload className="h-4 w-4" aria-hidden="true" />
-                  Choose Image
+                  {t.workspace.chooseImage}
                 </label>
               </div>
 
@@ -416,13 +406,13 @@ export function InputWorkspace({
                       className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Remove
+                      {t.common.remove}
                     </button>
                   </div>
                   <div className="mt-3 flex justify-center">
                     <img
                       src={imagePreviewUrl}
-                      alt="Preview of uploaded notice or document"
+                      alt={t.workspace.imagePreviewAlt}
                       className="max-h-72 rounded-md border border-slate-200 object-contain dark:border-slate-800"
                     />
                   </div>
@@ -436,10 +426,10 @@ export function InputWorkspace({
               <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-700 dark:bg-slate-950">
                 <FileText className="mx-auto h-8 w-8 text-slate-400 dark:text-slate-500" aria-hidden="true" />
                 <p className="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200">
-                  Upload a PDF or plain-text (.txt) document
+                  {t.workspace.docUploadTitle}
                 </p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  PDF and UTF-8 TXT · Maximum 10 MB · Scanned PDFs automatically route to Gemini document vision
+                  {t.workspace.docUploadHint}
                 </p>
                 <input
                   ref={docInputRef}
@@ -454,7 +444,7 @@ export function InputWorkspace({
                   className="mt-4 inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
                 >
                   <Upload className="h-4 w-4" aria-hidden="true" />
-                  Choose Document
+                  {t.workspace.chooseDocument}
                 </label>
               </div>
 
@@ -465,7 +455,8 @@ export function InputWorkspace({
                       {selectedDoc.name}
                     </p>
                     <p className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                      {selectedDoc.type || 'document'} · {(selectedDoc.size / 1024).toFixed(1)} KB
+                      {selectedDoc.type || t.workspace.documentFallbackType} ·{' '}
+                      {(selectedDoc.size / 1024).toFixed(1)} KB
                     </p>
                   </div>
                   <button
@@ -477,7 +468,7 @@ export function InputWorkspace({
                     className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Remove
+                    {t.common.remove}
                   </button>
                 </div>
               )}
@@ -491,10 +482,8 @@ export function InputWorkspace({
                   <div className="flex items-start gap-2.5">
                     <MicOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                     <div>
-                      <p className="font-semibold">Voice input is unavailable in this browser</p>
-                      <p className="mt-1 text-xs">
-                        Your current browser does not expose the Web Speech Recognition API. Please use Paste Text, Upload Image, or Upload Document instead.
-                      </p>
+                      <p className="font-semibold">{t.workspace.voiceUnavailableTitle}</p>
+                      <p className="mt-1 text-xs">{t.workspace.voiceUnavailableDesc}</p>
                     </div>
                   </div>
                 </div>
@@ -503,10 +492,10 @@ export function InputWorkspace({
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
                     <div className="text-sm">
                       <p className="font-medium text-slate-900 dark:text-slate-100">
-                        Dictate an announcement or spoken instructions
+                        {t.workspace.voiceDictateTitle}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Review and edit the transcript below before submitting for verification.
+                        {t.workspace.voiceDictateDesc}
                       </p>
                     </div>
                     <button
@@ -521,12 +510,12 @@ export function InputWorkspace({
                       {isRecording ? (
                         <>
                           <MicOff className="h-4 w-4" aria-hidden="true" />
-                          Stop Recording
+                          {t.workspace.stopRecording}
                         </>
                       ) : (
                         <>
                           <Mic className="h-4 w-4" aria-hidden="true" />
-                          Start Dictation
+                          {t.workspace.startDictation}
                         </>
                       )}
                     </button>
@@ -537,14 +526,14 @@ export function InputWorkspace({
                       htmlFor="voice-transcript-input"
                       className="block text-sm font-medium text-slate-800 dark:text-slate-200"
                     >
-                      Editable Transcript
+                      {t.workspace.editableTranscriptLabel}
                     </label>
                     <textarea
                       id="voice-transcript-input"
                       rows={5}
                       value={voiceTranscript}
                       onChange={(e) => setVoiceTranscript(e.target.value)}
-                      placeholder="Spoken text will appear here. You can edit any words before running analysis..."
+                      placeholder={t.workspace.voicePlaceholder}
                       className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -563,12 +552,12 @@ export function InputWorkspace({
               />
               <span>
                 <span className="font-medium text-slate-800 dark:text-slate-200">
-                  Attempt external web verification when configured
+                  {t.workspace.externalVerificationLabel}
                 </span>
                 <span className="block text-slate-500 dark:text-slate-400">
                   {health?.externalVerificationAvailable
-                    ? 'Enabled on server via Google Search grounding; uncorroborated claims remain labeled unverified.'
-                    : 'Currently disabled on server — claims will be compared strictly against your submitted source and marked "Not independently verified".'}
+                    ? t.workspace.externalVerificationOn
+                    : t.workspace.externalVerificationOff}
                 </span>
               </span>
             </label>
@@ -581,12 +570,12 @@ export function InputWorkspace({
               {isAnalyzing ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>Analyzing & Verifying...</span>
+                  <span>{t.workspace.analyzingCta}</span>
                 </>
               ) : (
                 <>
                   <SearchCheck className="h-4 w-4" aria-hidden="true" />
-                  <span>{copy.primaryCta}</span>
+                  <span>{t.workspace.primaryCta}</span>
                 </>
               )}
             </button>
@@ -608,14 +597,14 @@ export function InputWorkspace({
             className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950"
           >
             <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Processing pipeline
+              {t.workspace.processingTitle}
             </p>
             <ol className="mt-3 space-y-2">
-              {PROCESSING_STEPS.map((label, idx) => {
+              {t.workspace.processingSteps.map((label, idx) => {
                 const done = idx < processingStepIndex;
                 const active = idx === processingStepIndex;
                 return (
-                  <li key={label} className="flex items-center gap-2.5 text-xs">
+                  <li key={idx} className="flex items-center gap-2.5 text-xs">
                     {done ? (
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                     ) : active ? (
@@ -643,45 +632,54 @@ export function InputWorkspace({
       </section>
 
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-            Fictional Demo Scenarios
+            {t.workspace.demoTitle}
           </h2>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            Load realistic samples to test extraction and verification
+            {t.workspace.demoSubtitle}
           </span>
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">
-          {DEMO_SCENARIOS.map((scenario) => (
-            <div
-              key={scenario.id}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-            >
-              <div>
-                <p className="text-xs font-medium text-sky-700 dark:text-sky-400">
-                  {scenario.badge}
-                </p>
-                <h3 className="mt-1 font-display text-sm font-semibold text-slate-900 dark:text-white">
-                  {scenario.label}
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                  {scenario.description}
-                </p>
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                  Expected: {scenario.expectedBehavior}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleLoadScenario(scenario.text)}
-                className="mt-4 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+          {DEMO_SCENARIOS.map((scenario) => {
+            const scenarioCopy = t.workspace.demoScenarios[scenario.id] ?? {
+              label: scenario.label,
+              badge: scenario.badge,
+              description: scenario.description,
+              expectedBehavior: scenario.expectedBehavior,
+            };
+
+            return (
+              <div
+                key={scenario.id}
+                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
               >
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Load Demo Input
-              </button>
-            </div>
-          ))}
+                <div>
+                  <p className="text-xs font-medium text-sky-700 dark:text-sky-400">
+                    {scenarioCopy.badge}
+                  </p>
+                  <h3 className="mt-1 font-display text-sm font-semibold text-slate-900 dark:text-white">
+                    {scenarioCopy.label}
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    {scenarioCopy.description}
+                  </p>
+                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                    {t.workspace.expectedPrefix} {scenarioCopy.expectedBehavior}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleLoadScenario(scenario.text)}
+                  className="mt-4 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t.workspace.loadDemoInput}
+                </button>
+              </div>
+            );
+          })}
         </div>
       </section>
     </div>

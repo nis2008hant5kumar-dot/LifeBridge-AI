@@ -24,9 +24,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { getTranslation } from '../i18n/translations';
+import { useLanguage } from './LanguageContext';
 import {
   ensureAuthPersistence,
   getFirebaseAuth,
@@ -50,6 +53,10 @@ import {
   setAuthTokenProvider,
   updateAccountProfileOnServer,
 } from '../utils/apiClient';
+import {
+  detectAuthProviders,
+  executeFirebasePasswordChange,
+} from '../utils/passwordSecurity';
 
 interface AuthContextValue {
   user: User | null;
@@ -83,9 +90,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function toProfileSummary(user: User, overrideName?: string | null): UserProfileSummary {
-  const providerData = user.providerData[0]?.providerId;
-  const authProvider: 'password' | 'google.com' =
-    providerData === 'google.com' ? 'google.com' : 'password';
+  const detected = detectAuthProviders(user.providerData);
 
   return {
     uid: user.uid,
@@ -96,12 +101,19 @@ function toProfileSummary(user: User, overrideName?: string | null): UserProfile
       user.email?.split('@')[0] ||
       'LifeBridge User',
     emailVerified: user.emailVerified,
-    authProvider,
+    authProvider: detected.primaryProvider,
+    linkedProviders: detected.linkedProviders,
+    hasPasswordProvider: detected.hasPasswordProvider,
+    hasGoogleProvider: detected.hasGoogleProvider,
     photoURL: user.photoURL || null,
   };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { language } = useLanguage();
+  const languageRef = useRef<SupportedLanguage>(language);
+  languageRef.current = language;
+
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfileSummary | null>(null);
   const [isConfigured, setIsConfigured] = useState<boolean>(() => isFirebaseReady());
@@ -166,8 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(nextUser);
         if (nextUser) {
           setProfile(toProfileSummary(nextUser));
-          const providerId =
-            nextUser.providerData[0]?.providerId === 'google.com' ? 'google.com' : 'password';
+          const providerId = detectAuthProviders(nextUser.providerData).primaryProvider;
           if (nextUser.emailVerified) {
             void ensureUserProfileDoc({
               uid: nextUser.uid,
@@ -209,7 +220,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginWithEmail = useCallback(async (email: string, password: string): Promise<User> => {
     const auth = getFirebaseAuth();
     if (!auth) {
-      throw new Error('Firebase Authentication is not configured.');
+      throw new Error(getTranslation(languageRef.current).authErrors.notConfigured);
     }
     try {
       await ensureAuthPersistence();
@@ -218,7 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(toProfileSummary(cred.user));
       return cred.user;
     } catch (err) {
-      throw new Error(mapFirebaseAuthError(err));
+      throw new Error(mapFirebaseAuthError(err, languageRef.current));
     }
   }, []);
 
@@ -231,7 +242,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ): Promise<User> => {
       const auth = getFirebaseAuth();
       if (!auth) {
-        throw new Error('Firebase Authentication is not configured.');
+        throw new Error(getTranslation(languageRef.current).authErrors.notConfigured);
       }
       try {
         await ensureAuthPersistence();
@@ -255,7 +266,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         return cred.user;
       } catch (err) {
-        throw new Error(mapFirebaseAuthError(err));
+        throw new Error(mapFirebaseAuthError(err, languageRef.current));
       }
     },
     [],
@@ -265,7 +276,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (preferredLanguage: SupportedLanguage): Promise<User> => {
       const auth = getFirebaseAuth();
       if (!auth) {
-        throw new Error('Firebase Authentication is not configured.');
+        throw new Error(getTranslation(languageRef.current).authErrors.notConfigured);
       }
       try {
         await ensureAuthPersistence();
@@ -283,7 +294,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         return cred.user;
       } catch (err) {
-        throw new Error(mapFirebaseAuthError(err));
+        throw new Error(mapFirebaseAuthError(err, languageRef.current));
       }
     },
     [],
@@ -300,12 +311,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const resendVerificationEmail = useCallback(async (): Promise<void> => {
     const active = getFirebaseAuth()?.currentUser;
     if (!active) {
-      throw new Error('Please sign in first to request a verification email.');
+      throw new Error(getTranslation(languageRef.current).authErrors.mustSignInResend);
     }
     try {
       await sendEmailVerification(active);
     } catch (err) {
-      throw new Error(mapFirebaseAuthError(err));
+      throw new Error(mapFirebaseAuthError(err, languageRef.current));
     }
   }, []);
 
@@ -318,28 +329,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(active);
       setProfile(toProfileSummary(active));
       if (active.emailVerified) {
-        const providerId =
-          active.providerData[0]?.providerId === 'google.com' ? 'google.com' : 'password';
+        const providerId = detectAuthProviders(active.providerData).primaryProvider;
         await ensureUserProfileDoc({
           uid: active.uid,
           displayName:
             active.displayName?.trim() || active.email?.split('@')[0] || 'LifeBridge User',
           email: active.email || '',
-          preferredLanguage: 'en',
+          preferredLanguage: languageRef.current,
           authProvider: providerId,
           emailVerified: true,
         });
       }
       return active.emailVerified;
     } catch (err) {
-      throw new Error(mapFirebaseAuthError(err));
+      throw new Error(mapFirebaseAuthError(err, languageRef.current));
     }
   }, []);
 
   const requestPasswordReset = useCallback(async (email: string): Promise<void> => {
     const auth = getFirebaseAuth();
     if (!auth) {
-      throw new Error('Firebase Authentication is not configured.');
+      throw new Error(getTranslation(languageRef.current).authErrors.notConfigured);
     }
     try {
       await sendPasswordResetEmail(auth, email.trim());
@@ -348,19 +358,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (code === 'auth/user-not-found') {
         return;
       }
-      throw new Error(mapFirebaseAuthError(err));
+      throw new Error(mapFirebaseAuthError(err, languageRef.current));
     }
   }, []);
 
   const checkResetCode = useCallback(async (oobCode: string): Promise<string> => {
     const auth = getFirebaseAuth();
     if (!auth) {
-      throw new Error('Firebase Authentication is not configured.');
+      throw new Error(getTranslation(languageRef.current).authErrors.notConfigured);
     }
     try {
       return await verifyPasswordResetCode(auth, oobCode);
     } catch (err) {
-      throw new Error(mapFirebaseAuthError(err));
+      throw new Error(mapFirebaseAuthError(err, languageRef.current));
     }
   }, []);
 
@@ -368,12 +378,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (oobCode: string, newPassword: string): Promise<void> => {
       const auth = getFirebaseAuth();
       if (!auth) {
-        throw new Error('Firebase Authentication is not configured.');
+        throw new Error(getTranslation(languageRef.current).authErrors.notConfigured);
       }
       try {
         await confirmPasswordReset(auth, oobCode, newPassword);
       } catch (err) {
-        throw new Error(mapFirebaseAuthError(err));
+        throw new Error(mapFirebaseAuthError(err, languageRef.current));
       }
     },
     [],
@@ -382,7 +392,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const completeEmailVerificationCode = useCallback(async (oobCode: string): Promise<void> => {
     const auth = getFirebaseAuth();
     if (!auth) {
-      throw new Error('Firebase Authentication is not configured.');
+      throw new Error(getTranslation(languageRef.current).authErrors.notConfigured);
     }
     try {
       await applyActionCode(auth, oobCode);
@@ -393,19 +403,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(toProfileSummary(auth.currentUser));
       }
     } catch (err) {
-      throw new Error(mapFirebaseAuthError(err));
+      throw new Error(mapFirebaseAuthError(err, languageRef.current));
     }
   }, []);
 
   const updateDisplayName = useCallback(
     async (displayName: string, preferredLanguage: SupportedLanguage): Promise<void> => {
       const active = getFirebaseAuth()?.currentUser;
+      const msgs = getTranslation(languageRef.current).authErrors;
       if (!active) {
-        throw new Error('You must be signed in to update your profile.');
+        throw new Error(msgs.mustSignInUpdateProfile);
       }
       const cleanName = displayName.trim();
       if (!cleanName) {
-        throw new Error('Display name cannot be empty.');
+        throw new Error(msgs.displayNameEmpty);
       }
       try {
         await updateProfile(active, { displayName: cleanName });
@@ -425,7 +436,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Server profile sync is best-effort alongside Firebase Auth + Firestore
         });
       } catch (err) {
-        throw new Error(mapFirebaseAuthError(err));
+        throw new Error(mapFirebaseAuthError(err, languageRef.current));
       }
     },
     [],
@@ -434,36 +445,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const changePassword = useCallback(
     async (currentPassword: string, newPassword: string): Promise<void> => {
       const active = getFirebaseAuth()?.currentUser;
-      if (!active || !active.email) {
-        throw new Error('You must be signed in with an email account to change your password.');
-      }
-      try {
-        const credential = EmailAuthProvider.credential(active.email, currentPassword);
-        await reauthenticateWithCredential(active, credential);
-        await updatePassword(active, newPassword);
-      } catch (err) {
-        throw new Error(mapFirebaseAuthError(err));
-      }
+      const currentLang = languageRef.current;
+      await executeFirebasePasswordChange({
+        user: active,
+        currentPassword,
+        newPassword,
+        language: currentLang,
+        makeCredential: (email, password) => EmailAuthProvider.credential(email, password),
+        reauthenticate: (targetUser, credential) =>
+          reauthenticateWithCredential(targetUser, credential),
+        applyUpdatePassword: (targetUser, nextPassword) => updatePassword(targetUser, nextPassword),
+        mapGenericError: (err) => mapFirebaseAuthError(err, currentLang),
+      });
     },
     [],
   );
 
   const deleteAccount = useCallback(async (currentPassword?: string): Promise<void> => {
     const active = getFirebaseAuth()?.currentUser;
+    const msgs = getTranslation(languageRef.current).authErrors;
     if (!active) {
-      throw new Error('You must be signed in to delete your account.');
+      throw new Error(msgs.mustSignInDelete);
     }
 
-    const isGoogleOnly =
-      active.providerData.length > 0 &&
-      active.providerData.every((p) => p.providerId === 'google.com');
+    const { isGoogleOnly } = detectAuthProviders(active.providerData);
 
     try {
       if (isGoogleOnly) {
         await reauthenticateWithPopup(active, googleProvider);
       } else {
         if (!currentPassword || !active.email) {
-          throw new Error('Please enter your current password to confirm account deletion.');
+          throw new Error(msgs.deleteConfirmPasswordRequired);
         }
         const credential = EmailAuthProvider.credential(active.email, currentPassword);
         await reauthenticateWithCredential(active, credential);
@@ -481,7 +493,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (err instanceof Error && !('code' in err)) {
         throw err;
       }
-      throw new Error(mapFirebaseAuthError(err));
+      throw new Error(mapFirebaseAuthError(err, languageRef.current));
     }
   }, []);
 
