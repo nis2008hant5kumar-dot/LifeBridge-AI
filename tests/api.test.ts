@@ -333,7 +333,7 @@ describe('LifeBridge AI Express API', () => {
     expect(freshDeleteRes.body.uid).toBe('user_123');
   });
 
-  it('allows AI Studio .run.app preview origins and blocks untrusted third-party CORS origins', async () => {
+  it('allows AI Studio .run.app preview origins, Vercel host origins, and blocks untrusted third-party CORS origins', async () => {
     const devRes = await request(app)
       .get('/api/health')
       .set('Origin', 'https://ais-dev-example.asia-southeast1.run.app');
@@ -350,10 +350,32 @@ describe('LifeBridge AI Express API', () => {
       'https://ais-pre-example.asia-southeast1.run.app',
     );
 
+    const vercelRes = await request(app)
+      .get('/api/health')
+      .set('Host', 'lifebridge-eight.vercel.app')
+      .set('Origin', 'https://lifebridge-eight.vercel.app');
+    expect(vercelRes.status).toBe(200);
+    expect(vercelRes.headers['access-control-allow-origin']).toBe(
+      'https://lifebridge-eight.vercel.app',
+    );
+
     const blockedRes = await request(app)
       .get('/api/health')
       .set('Origin', 'https://untrusted.example.com');
     expect(blockedRes.status).toBe(403);
     expect(blockedRes.body.code).toBe('CORS_FORBIDDEN');
+  });
+
+  it('routes Vercel serverless handler requests cleanly to Express API routes', async () => {
+    const { default: vercelHandler } = await import('../api/[...route].js');
+    const healthRes = await request(vercelHandler as never).get('/api/health');
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.body.service).toBe('lifebridge-ai');
+
+    const unauthAnalyze = await request(vercelHandler as never)
+      .post('/api/analyze')
+      .send({ text: 'Valid length notice for Vercel auth check.', inputType: 'text' });
+    expect(unauthAnalyze.status).toBe(401);
+    expect(unauthAnalyze.body.code).toBe('AUTH_REQUIRED');
   });
 });

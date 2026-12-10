@@ -168,8 +168,13 @@ export function mapFirebaseAuthError(error: unknown): string {
       return 'Google sign-in was cancelled before completion.';
     case 'auth/popup-blocked':
       return 'The sign-in popup was blocked by your browser. Allow popups for this site and try again.';
-    case 'auth/unauthorized-domain':
-      return 'This domain is not yet authorized in Firebase Authentication. Add it under Firebase Console > Authentication > Settings > Authorized domains.';
+    case 'auth/unauthorized-domain': {
+      const host =
+        typeof window !== 'undefined' && window.location?.hostname
+          ? window.location.hostname
+          : 'this domain';
+      return `The domain "${host}" is not yet authorized in Firebase Authentication. Add "${host}" under Firebase Console > Authentication > Settings > Authorized domains.`;
+    }
     case 'auth/requires-recent-login':
       return 'For your security, please confirm your recent sign-in before completing this sensitive action.';
     case 'auth/expired-action-code':

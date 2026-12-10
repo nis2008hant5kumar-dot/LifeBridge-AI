@@ -124,7 +124,7 @@ service cloud.firestore {
       // Opt-in saved reports subcollection — strictly owner-only
       match /savedReports/{reportId} {
         allow get: if isOwner(userId) && isValidId(userId) && isValidId(reportId);
-        allow list: if isOwner(userId) && isValidId(userId) && resource.data.ownerUid == request.auth.uid;
+        allow list: if isOwner(userId) && isValidId(userId);
         allow create: if isOwner(userId) &&
           isValidId(userId) &&
           isValidId(reportId) &&

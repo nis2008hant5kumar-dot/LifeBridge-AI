@@ -120,9 +120,16 @@ export function createCorsMiddleware() {
         }
       }
 
-      // Allow Google AI Studio preview origins (.run.app / aistudio.google.com) and localhost in dev
+      const vercelHosts = [
+        process.env.VERCEL_URL?.trim(),
+        process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim(),
+      ].filter((h): h is string => Boolean(h));
+
+      // Allow Google AI Studio preview origins (.run.app / aistudio.google.com), Vercel hosts, and localhost in dev
       if (!isAllowed) {
-        if (
+        if (originUrl.protocol === 'https:' && vercelHosts.includes(originUrl.host)) {
+          isAllowed = true;
+        } else if (
           originUrl.protocol === 'https:' &&
           (originUrl.hostname.endsWith('.run.app') || originUrl.hostname === 'aistudio.google.com')
         ) {
