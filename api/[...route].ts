@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type express from 'express';
 import { createApiApp } from '../server/src/app.js';
 
 // Disable Vercel's default body parser so Express json/urlencoded and Multer multipart streams work identically
@@ -8,8 +10,117 @@ export const config = {
   },
 };
 
-const app = createApiApp();
+let cachedApp: express.Express | null = null;
 
-export default function handler(req: IncomingMessage, res: ServerResponse): void {
-  app(req as never, res as never);
+function getApiApp(): express.Express {
+  if (!cachedApp) {
+    cachedApp = createApiApp();
+  }
+  return cachedApp;
+}
+
+function sendFallbackJsonError(
+  res: ServerResponse,
+  statusCode: number,
+  error: string,
+  code: string,
+  requestId: string,
+): void {
+  if (res.writableEnded || res.headersSent) {
+    if (!res.writableEnded) {
+      res.end();
+    }
+    return;
+  }
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('X-Request-Id', requestId);
+  res.end(
+    JSON.stringify({
+      error,
+      code,
+      requestId,
+    }),
+  );
+}
+
+export default function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const requestId =
+    (typeof req.headers['x-request-id'] === 'string' && req.headers['x-request-id']) ||
+    crypto.randomUUID();
+
+  let app: express.Express;
+  try {
+    app = getApiApp();
+  } catch (initError) {
+    const safeMsg =
+      initError instanceof Error
+        ? initError.message.replace(/AIza[0-9A-Za-z_-]{10,}|Bearer\s+\S+/gi, '[REDACTED]')
+        : 'Unknown initialization error';
+    console.error('[LifeBridge Vercel Init Error]', { requestId, message: safeMsg });
+    sendFallbackJsonError(
+      res,
+      500,
+      'Server initialization failed. Please check deployment configuration and try again.',
+      'SERVER_INIT_ERROR',
+      requestId,
+    );
+    return Promise.resolve();
+  }
+
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      res.off('finish', finish);
+      res.off('close', finish);
+      resolve();
+    };
+
+    res.once('finish', finish);
+    res.once('close', finish);
+
+    try {
+      const dispatch = app as unknown as (
+        req: IncomingMessage,
+        res: ServerResponse,
+        next: (err?: unknown) => void,
+      ) => void;
+
+      dispatch(req, res, (err?: unknown) => {
+        if (err) {
+          const safeMsg =
+            err instanceof Error
+              ? err.message.replace(/AIza[0-9A-Za-z_-]{10,}|Bearer\s+\S+/gi, '[REDACTED]')
+              : String(err);
+          console.error('[LifeBridge Vercel Dispatch Error]', { requestId, message: safeMsg });
+          sendFallbackJsonError(
+            res,
+            500,
+            'An unexpected server error occurred while processing your request.',
+            'INTERNAL_SERVER_ERROR',
+            requestId,
+          );
+        } else if (!res.writableEnded) {
+          sendFallbackJsonError(res, 404, 'API endpoint not found.', 'NOT_FOUND', requestId);
+        }
+        finish();
+      });
+    } catch (syncError) {
+      const safeMsg =
+        syncError instanceof Error
+          ? syncError.message.replace(/AIza[0-9A-Za-z_-]{10,}|Bearer\s+\S+/gi, '[REDACTED]')
+          : String(syncError);
+      console.error('[LifeBridge Vercel Sync Error]', { requestId, message: safeMsg });
+      sendFallbackJsonError(
+        res,
+        500,
+        'An unexpected server error occurred while processing your request.',
+        'INTERNAL_SERVER_ERROR',
+        requestId,
+      );
+      finish();
+    }
+  });
 }

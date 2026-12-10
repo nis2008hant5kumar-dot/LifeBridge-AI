@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import multer from 'multer';
+import { ZodError } from 'zod';
 import { UploadValidationError, getMaxUploadBytes } from '../services/extraction.service.js';
 import { GeminiServiceError } from '../services/gemini.service.js';
 
@@ -166,11 +167,36 @@ export function createCorsMiddleware() {
   };
 }
 
+function getClientIpKey(req: Request): string {
+  const directIp = typeof req.ip === 'string' ? req.ip.trim() : '';
+  if (directIp) return directIp;
+
+  const xff = req.headers['x-forwarded-for'];
+  const firstForwarded = Array.isArray(xff)
+    ? xff[0]
+    : typeof xff === 'string'
+    ? xff.split(',')[0]
+    : '';
+  if (firstForwarded && firstForwarded.trim()) {
+    return firstForwarded.trim();
+  }
+
+  const forwardedHeader = req.headers.forwarded;
+  if (typeof forwardedHeader === 'string') {
+    const match = /for="?\[?([^;,"\]]+)/i.exec(forwardedHeader);
+    if (match?.[1]) return match[1].trim();
+  }
+
+  return req.socket?.remoteAddress || 'anonymous';
+}
+
 export const apiRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: getClientIpKey,
+  validate: false,
   handler: (req, res) => {
     res.status(429).json({
       error: 'Too many requests. Please wait a minute before submitting another request.',
@@ -185,6 +211,8 @@ export const authAccountRateLimiter = rateLimit({
   max: 20,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: getClientIpKey,
+  validate: false,
   handler: (req, res) => {
     res.status(429).json({
       error: 'Too many account requests. Please wait briefly before trying again.',
@@ -238,6 +266,28 @@ export function apiErrorHandler(
     return;
   }
 
+  if (
+    err instanceof SyntaxError &&
+    ((err as { status?: unknown }).status === 400 ||
+      (err as { type?: unknown }).type === 'entity.parse.failed')
+  ) {
+    res.status(400).json({
+      error: 'Invalid JSON request body.',
+      code: 'INVALID_JSON',
+      requestId,
+    });
+    return;
+  }
+
+  if (err instanceof ZodError) {
+    res.status(400).json({
+      error: err.issues[0]?.message || 'Request validation failed.',
+      code: 'INVALID_INPUT',
+      requestId,
+    });
+    return;
+  }
+
   if (err instanceof GeminiServiceError) {
     res.status(err.statusCode).json({
       error: err.message,
@@ -246,6 +296,17 @@ export function apiErrorHandler(
     });
     return;
   }
+
+  const safeMessage =
+    err instanceof Error
+      ? err.message.replace(/AIza[0-9A-Za-z_-]{10,}|Bearer\s+\S+/gi, '[REDACTED]')
+      : String(err);
+  console.error('[LifeBridge API Error]', {
+    requestId,
+    path: req.path,
+    name: err instanceof Error ? err.name : 'UnknownError',
+    message: safeMessage.slice(0, 500),
+  });
 
   // Never leak stack traces, internal errors, or user input in production responses
   res.status(500).json({

@@ -41,6 +41,30 @@ export function buildApiUrl(path: string): string {
   return `${getApiBaseUrl()}${normalizedPath}`;
 }
 
+function getFallbackHttpMessage(status: number): string {
+  switch (status) {
+    case 400:
+      return 'The submitted request was invalid. Please review your input and try again.';
+    case 401:
+      return 'Your session expired or you are not signed in. Please sign in and try again.';
+    case 403:
+      return 'You do not have permission for this action, or your email is not yet verified.';
+    case 413:
+      return 'The uploaded file exceeds the server size limit (10 MB).';
+    case 429:
+      return 'The service is temporarily busy or has reached its rate limit. Please wait a moment and try again.';
+    case 500:
+      return 'The LifeBridge AI analysis server could not complete this request (HTTP 500). Verify server environment configuration or try again shortly.';
+    case 502:
+    case 503:
+      return 'The LifeBridge AI service is temporarily unavailable. Please try again in a moment.';
+    case 504:
+      return 'The request timed out at the server gateway. Try a shorter input or retry shortly.';
+    default:
+      return `Unable to complete the request (HTTP ${status}). Please try again.`;
+  }
+}
+
 async function requestJson<T>(
   path: string,
   init: RequestInit & { timeoutMs?: number; requiresAuth?: boolean } = {},
@@ -49,46 +73,58 @@ async function requestJson<T>(
   const controller = new AbortController();
   const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
 
-  const headers = new Headers(customHeaders);
-  if (requiresAuth && authTokenProvider && !headers.has('Authorization')) {
-    const token = await authTokenProvider(false);
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
+  const buildHeaders = (bearerToken: string | null): Headers => {
+    const nextHeaders = new Headers(customHeaders);
+    if (bearerToken && !nextHeaders.has('Authorization')) {
+      nextHeaders.set('Authorization', `Bearer ${bearerToken}`);
     }
+    return nextHeaders;
+  };
+
+  let initialToken: string | null = null;
+  let usedAuthProvider = false;
+  if (requiresAuth && authTokenProvider && !new Headers(customHeaders).has('Authorization')) {
+    usedAuthProvider = true;
+    initialToken = await authTokenProvider(false);
   }
 
-  try {
-    const response = await fetch(buildApiUrl(path), {
+  const executeFetch = async (headers: Headers) =>
+    fetch(buildApiUrl(path), {
       ...fetchInit,
       headers,
       signal: controller.signal,
     });
 
+  try {
+    let response = await executeFetch(buildHeaders(initialToken));
+
+    // Retry once with a force-refreshed Firebase ID token if the initial token was rejected
+    if (response.status === 401 && usedAuthProvider && authTokenProvider) {
+      const refreshedToken = await authTokenProvider(true);
+      if (refreshedToken && refreshedToken !== initialToken) {
+        response = await executeFetch(buildHeaders(refreshedToken));
+      }
+    }
+
     const rawText = await response.text();
     let parsed: Record<string, unknown> | null = null;
     if (rawText) {
       try {
-        parsed = JSON.parse(rawText) as Record<string, unknown>;
+        const candidate = JSON.parse(rawText) as unknown;
+        if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+          parsed = candidate as Record<string, unknown>;
+        }
       } catch {
         parsed = null;
       }
     }
 
     if (!response.ok) {
-      const serverMessage =
+      const rawServerError =
         parsed && typeof parsed.error === 'string' && parsed.error.trim().length > 0
-          ? parsed.error
-          : response.status === 401
-          ? 'Please sign in to access this feature.'
-          : response.status === 403
-          ? 'You do not have permission for this action, or your email is not yet verified.'
-          : response.status === 504
-          ? 'The request timed out at the server gateway. Try a shorter input or retry shortly.'
-          : response.status === 502 || response.status === 503
-          ? 'The LifeBridge AI service is temporarily unavailable. Please try again in a moment.'
-          : response.status === 413
-          ? 'The uploaded file exceeds the server size limit (10 MB).'
-          : `Request failed (HTTP ${response.status}).`;
+          ? parsed.error.trim()
+          : '';
+      const serverMessage = rawServerError || getFallbackHttpMessage(response.status);
 
       const code =
         parsed && typeof parsed.code === 'string' ? parsed.code : `HTTP_${response.status}`;
@@ -111,7 +147,7 @@ async function requestJson<T>(
     if (error instanceof ApiClientError) {
       throw error;
     }
-    if (error instanceof DOMException && error.name === 'AbortError') {
+    if ((error instanceof DOMException || error instanceof Error) && error.name === 'AbortError') {
       throw new ApiClientError(
         'The request took too long and timed out. Please try again.',
         504,

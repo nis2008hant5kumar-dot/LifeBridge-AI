@@ -184,6 +184,7 @@ export function InputWorkspace({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (isAnalyzing) return;
     setLocalError(null);
 
     if (activeTab === 'text') {
@@ -204,6 +205,10 @@ export function InputWorkspace({
       const trimmed = voiceTranscript.trim();
       if (trimmed.length < 10) {
         setLocalError(t.workspace.validation.voiceTooShort);
+        return;
+      }
+      if (trimmed.length > 25000) {
+        setLocalError(t.workspace.validation.textTooLong);
         return;
       }
       onSubmitText(trimmed, 'voice');

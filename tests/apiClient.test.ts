@@ -150,4 +150,99 @@ describe('LifeBridge AI frontend apiClient', () => {
       status: 0,
     });
   });
+
+  it('turns non-JSON HTTP 500 pages into a clear, safe error message without generic fallback or HTML leakage', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('<html><body>FUNCTION_INVOCATION_FAILED stack trace</body></html>', {
+          status: 500,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
+    );
+
+    let caught: unknown;
+    try {
+      await analyzeTextRequest({
+        text: 'Sample notice text for 500 check',
+        inputType: 'text',
+        language: 'en',
+        enableExternalVerification: false,
+      });
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(ApiClientError);
+    const apiErr = caught as ApiClientError;
+    expect(apiErr.status).toBe(500);
+    expect(apiErr.code).toBe('HTTP_500');
+    expect(apiErr.message).not.toContain('Request failed (HTTP 500)');
+    expect(apiErr.message).not.toContain('<html>');
+    expect(apiErr.message).toContain('HTTP 500');
+  });
+
+  it('rejects non-JSON HTTP 200 responses with INVALID_JSON_RESPONSE', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('<!doctype html><html><body>SPA fallback</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
+    );
+
+    await expect(fetchHealth()).rejects.toMatchObject({
+      name: 'ApiClientError',
+      status: 200,
+      code: 'INVALID_JSON_RESPONSE',
+    });
+  });
+
+  it('retries once with a force-refreshed auth token when a protected endpoint returns 401', async () => {
+    const tokenProvider = vi
+      .fn<(forceRefresh?: boolean) => Promise<string | null>>()
+      .mockResolvedValueOnce('stale-jwt-token')
+      .mockResolvedValueOnce('fresh-jwt-token');
+    setAuthTokenProvider(tokenProvider);
+
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: 'Your authentication session expired.',
+            code: 'AUTH_TOKEN_EXPIRED',
+          }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            requestId: 'req-refreshed',
+            user: {
+              uid: 'user_1',
+              email: 'alex@example.com',
+              emailVerified: true,
+              displayName: 'Alex',
+              authProvider: 'password',
+              preferredLanguage: 'en',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', mockFetch);
+
+    const session = await fetchAccountSession();
+    expect(session.requestId).toBe('req-refreshed');
+    expect(tokenProvider).toHaveBeenNthCalledWith(1, false);
+    expect(tokenProvider).toHaveBeenNthCalledWith(2, true);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    const secondHeaders = (mockFetch.mock.calls[1] as [string, RequestInit])[1].headers as Headers;
+    expect(secondHeaders.get('Authorization')).toBe('Bearer fresh-jwt-token');
+  });
 });

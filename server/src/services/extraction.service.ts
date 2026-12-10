@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { PDFParse } from 'pdf-parse';
 import { sanitizeUntrustedText } from './safety.service.js';
 
 export type SupportedUploadKind = 'image' | 'pdf' | 'txt';
@@ -196,9 +195,29 @@ export async function extractUploadContent(
     };
   }
 
-  // PDF extraction using pdf-parse v2
-  let parser: PDFParse | null = null;
+  // PDF extraction using pdf-parse v2 (lazy-loaded so serverless cold starts & non-PDF requests
+  // do not depend on pdfjs-dist / @napi-rs/canvas native bindings)
+  let parser: { getText: () => Promise<{ text?: string; total?: number; pages?: unknown[] }>; destroy: () => Promise<void> } | null =
+    null;
+  let pdfModule: typeof import('pdf-parse') | null = null;
   try {
+    pdfModule = await import('pdf-parse');
+  } catch (importErr) {
+    console.warn(
+      '[LifeBridge PDF Extraction] pdf-parse runtime unavailable in this environment; routing PDF to Gemini multimodal OCR.',
+      importErr instanceof Error ? importErr.message : String(importErr),
+    );
+    return {
+      kind: 'pdf',
+      detectedMimeType: 'application/pdf',
+      extractedText: null,
+      requiresMultimodalExtraction: true,
+      extractionMethod: 'pdf_ocr_gemini',
+    };
+  }
+
+  try {
+    const { PDFParse } = pdfModule;
     parser = new PDFParse({ data: validated.buffer });
     const textResult = await parser.getText();
     const cleaned = sanitizeUntrustedText(textResult.text || '');
@@ -225,11 +244,32 @@ export async function extractUploadContent(
       pageCount,
     };
   } catch (error) {
-    throw new UploadValidationError(
-      'Unable to parse the uploaded PDF file. The file may be corrupted, encrypted, or password-protected.',
-      422,
-      'PDF_EXTRACTION_FAILED',
+    const errName = error instanceof Error ? error.name : '';
+    const errMessage = error instanceof Error ? error.message : String(error);
+    const isPdfFormatOrPasswordError =
+      /InvalidPDFException|FormatError|PasswordException|UnknownErrorException/i.test(errName) ||
+      /invalid pdf|password|encrypted|corrupt|xref|trailer|header/i.test(errMessage);
+
+    if (isPdfFormatOrPasswordError) {
+      throw new UploadValidationError(
+        'Unable to parse the uploaded PDF file. The file may be corrupted, encrypted, or password-protected.',
+        422,
+        'PDF_EXTRACTION_FAILED',
+      );
+    }
+
+    // Serverless environment errors (e.g., DOMMatrix/canvas/worker constraints) fall back to Gemini PDF OCR
+    console.warn(
+      '[LifeBridge PDF Extraction] Local PDF text-layer parser failed; falling back to Gemini multimodal OCR.',
+      errMessage,
     );
+    return {
+      kind: 'pdf',
+      detectedMimeType: 'application/pdf',
+      extractedText: null,
+      requiresMultimodalExtraction: true,
+      extractionMethod: 'pdf_ocr_gemini',
+    };
   } finally {
     if (parser) {
       await parser.destroy().catch(() => {});

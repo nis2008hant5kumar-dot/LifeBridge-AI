@@ -37,8 +37,10 @@ export function getConfiguredModel(): string {
 }
 
 function getTimeoutMs(): number {
-  const ms = Number(process.env.REQUEST_TIMEOUT_MS || '60000');
-  return Number.isFinite(ms) && ms >= 5000 && ms <= 120000 ? ms : 60000;
+  const defaultMs = process.env.VERCEL === '1' ? '48000' : '60000';
+  const ms = Number(process.env.REQUEST_TIMEOUT_MS || defaultMs);
+  const clamped = Number.isFinite(ms) && ms >= 5000 && ms <= 120000 ? ms : Number(defaultMs);
+  return process.env.VERCEL === '1' ? Math.min(clamped, 50000) : clamped;
 }
 
 function createGeminiClient(): GoogleGenAI {
@@ -133,17 +135,22 @@ function isQuotaExhaustedError(error: unknown): boolean {
 function mapGeminiError(error: unknown): GeminiServiceError {
   if (error instanceof GeminiServiceError) return error;
   const rawMessage = error instanceof Error ? error.message : String(error);
+  const status = (error as { status?: unknown })?.status;
   const safeMessage = rawMessage.replace(/AIza[0-9A-Za-z_-]{10,}|AQ\.[0-9A-Za-z_-]{10,}/g, '[REDACTED]');
-  console.error('[LifeBridge Gemini Error]', safeMessage.slice(0, 1200));
+  console.error('[LifeBridge Gemini Error]', { status, message: safeMessage.slice(0, 1200) });
 
-  if (/401|403|API_KEY_INVALID|PERMISSION_DENIED/i.test(rawMessage)) {
+  if (
+    status === 401 ||
+    status === 403 ||
+    /401|403|API_KEY_INVALID|API key not valid|invalid api key|PERMISSION_DENIED/i.test(rawMessage)
+  ) {
     return new GeminiServiceError(
-      'Gemini API authentication failed. Verify GEMINI_API_KEY in Settings > Secrets.',
+      'Gemini API authentication failed. Verify GEMINI_API_KEY in server environment variables.',
       502,
       'GEMINI_AUTH_ERROR',
     );
   }
-  if (/429|RESOURCE_EXHAUSTED|quota/i.test(rawMessage)) {
+  if (status === 429 || /429|RESOURCE_EXHAUSTED|quota/i.test(rawMessage)) {
     const diag = extractQuotaDiagnostics(rawMessage);
     const details = [
       `model=${diag.model}`,
@@ -169,14 +176,21 @@ function mapGeminiError(error: unknown): GeminiServiceError {
       'GEMINI_RATE_LIMIT',
     );
   }
-  if (/404|NOT_FOUND/i.test(rawMessage)) {
+  if (status === 404 || /404|NOT_FOUND/i.test(rawMessage)) {
     return new GeminiServiceError(
       `Configured Gemini model (${getConfiguredModel()}) was unavailable. Check GEMINI_MODEL configuration.`,
       502,
       'GEMINI_MODEL_NOT_FOUND',
     );
   }
-  if (/SAFETY|BLOCKED/i.test(rawMessage)) {
+  if (status === 400 || /INVALID_ARGUMENT/i.test(rawMessage)) {
+    return new GeminiServiceError(
+      `Gemini rejected the analysis request for model "${getConfiguredModel()}". Verify GEMINI_MODEL and input formatting.`,
+      502,
+      'GEMINI_BAD_REQUEST',
+    );
+  }
+  if (/SAFETY|PROHIBITED_CONTENT|BLOCKLIST|RECITATION|BLOCKED/i.test(rawMessage)) {
     return new GeminiServiceError(
       'The content triggered an upstream safety filter and could not be processed automatically.',
       422,
@@ -188,6 +202,36 @@ function mapGeminiError(error: unknown): GeminiServiceError {
     502,
     'GEMINI_UPSTREAM_ERROR',
   );
+}
+
+function parseGeminiJsonPayload<T = unknown>(rawText: string, contextLabel: string): T {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    throw new GeminiServiceError(
+      `${contextLabel} returned malformed JSON that failed safety parsing.`,
+      502,
+      'GEMINI_MALFORMED_JSON',
+    );
+  }
+}
+
+function assertNotSafetyBlocked(response: {
+  candidates?: Array<{ finishReason?: unknown }>;
+}): void {
+  const finishReason = String(response.candidates?.[0]?.finishReason || '');
+  if (/^(SAFETY|RECITATION|BLOCKLIST|PROHIBITED_CONTENT|SPII)$/i.test(finishReason)) {
+    throw new GeminiServiceError(
+      'The content triggered an upstream safety filter and could not be processed automatically.',
+      422,
+      'GEMINI_SAFETY_BLOCKED',
+    );
+  }
 }
 
 function isRetryableError(error: unknown): boolean {
@@ -482,6 +526,7 @@ ${params.text}
           },
         });
 
+        assertNotSafetyBlocked(response);
         const rawText = (response.text ?? '').trim();
         if (!rawText) {
           throw new GeminiServiceError(
@@ -491,16 +536,7 @@ ${params.text}
           );
         }
 
-        let parsedJson: unknown;
-        try {
-          parsedJson = JSON.parse(rawText);
-        } catch {
-          throw new GeminiServiceError(
-            'Gemini returned malformed JSON that failed safety parsing.',
-            502,
-            'GEMINI_MALFORMED_JSON',
-          );
-        }
+        const parsedJson = parseGeminiJsonPayload(rawText, 'Gemini');
 
         const validated = GeminiAnalysisSchema.safeParse(parsedJson);
         if (!validated.success) {
@@ -583,6 +619,7 @@ Second, analyze the transcribed text into the analysis object following all Life
           },
         });
 
+        assertNotSafetyBlocked(response);
         const rawText = (response.text ?? '').trim();
         if (!rawText) {
           throw new GeminiServiceError(
@@ -592,16 +629,11 @@ Second, analyze the transcribed text into the analysis object following all Life
           );
         }
 
-        let parsed: { readable?: boolean; extractedText?: string; analysis?: unknown };
-        try {
-          parsed = JSON.parse(rawText);
-        } catch {
-          throw new GeminiServiceError(
-            'Document extraction returned malformed JSON.',
-            502,
-            'GEMINI_MALFORMED_JSON',
-          );
-        }
+        const parsed = parseGeminiJsonPayload<{
+          readable?: boolean;
+          extractedText?: string;
+          analysis?: unknown;
+        }>(rawText, 'Document extraction');
 
         const cleanExtracted = sanitizeUntrustedText(parsed.extractedText || '');
         if (parsed.readable === false || cleanExtracted.length < 10) {
@@ -742,8 +774,16 @@ ${JSON.stringify(report)}`;
       'Report translation',
     );
 
+    assertNotSafetyBlocked(response);
     const rawText = (response.text ?? '').trim();
-    const parsed = JSON.parse(rawText);
+    if (!rawText) {
+      throw new GeminiServiceError(
+        'Translation returned an empty response. Please try again.',
+        502,
+        'GEMINI_EMPTY_RESPONSE',
+      );
+    }
+    const parsed = parseGeminiJsonPayload(rawText, 'Report translation');
     const validated = GeminiAnalysisSchema.safeParse(parsed);
     if (!validated.success) {
       throw new GeminiServiceError(

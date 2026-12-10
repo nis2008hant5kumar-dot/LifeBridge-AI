@@ -366,7 +366,63 @@ describe('LifeBridge AI Express API', () => {
     expect(blockedRes.body.code).toBe('CORS_FORBIDDEN');
   });
 
-  it('routes Vercel serverless handler requests cleanly to Express API routes', async () => {
+  it('POST /api/analyze propagates missing Gemini API key (503) and rate limit (429) safely', async () => {
+    mockVerifiedUser();
+    mockedAnalyze.mockRejectedValueOnce(
+      new GeminiServiceError(
+        'Gemini API key is not configured on the server.',
+        503,
+        'GEMINI_API_KEY_MISSING',
+      ),
+    );
+
+    const missingKeyRes = await request(app)
+      .post('/api/analyze')
+      .set('Authorization', 'Bearer valid-token')
+      .send({ text: 'Valid length notice for testing missing API key.', inputType: 'text' });
+
+    expect(missingKeyRes.status).toBe(503);
+    expect(missingKeyRes.body.code).toBe('GEMINI_API_KEY_MISSING');
+
+    mockVerifiedUser();
+    mockedAnalyze.mockRejectedValueOnce(
+      new GeminiServiceError('AI analysis is temporarily busy.', 429, 'GEMINI_RATE_LIMIT'),
+    );
+
+    const rateLimitRes = await request(app)
+      .post('/api/analyze')
+      .set('Authorization', 'Bearer valid-token')
+      .send({ text: 'Valid length notice for testing rate limit error.', inputType: 'text' });
+
+    expect(rateLimitRes.status).toBe(429);
+    expect(rateLimitRes.body.code).toBe('GEMINI_RATE_LIMIT');
+  });
+
+  it('rejects malformed JSON request bodies with 400 INVALID_JSON instead of 500', async () => {
+    const res = await request(app)
+      .post('/api/analyze')
+      .set('Authorization', 'Bearer valid-token')
+      .set('Content-Type', 'application/json')
+      .send('{"text": "broken json');
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_JSON');
+  });
+
+  it('handles Vercel Forwarded proxy headers cleanly without express-rate-limit ValidationError', async () => {
+    mockVerifiedUser();
+    const res = await request(app)
+      .post('/api/analyze')
+      .set('Authorization', 'Bearer valid-token')
+      .set('Forwarded', 'for=203.0.113.195;proto=https;host=lifebridge-eight.vercel.app')
+      .set('X-Forwarded-For', '203.0.113.195')
+      .send({ text: 'short', inputType: 'text', language: 'en' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_INPUT');
+  });
+
+  it('routes Vercel serverless handler requests cleanly and supports pre-parsed req.body objects', async () => {
     const { default: vercelHandler } = await import('../api/[...route].js');
     const healthRes = await request(vercelHandler as never).get('/api/health');
     expect(healthRes.status).toBe(200);
@@ -377,5 +433,61 @@ describe('LifeBridge AI Express API', () => {
       .send({ text: 'Valid length notice for Vercel auth check.', inputType: 'text' });
     expect(unauthAnalyze.status).toBe(401);
     expect(unauthAnalyze.body.code).toBe('AUTH_REQUIRED');
+
+    // Simulate Vercel passing an already-ended stream with pre-parsed req.body object
+    mockVerifiedUser();
+    const { EventEmitter } = await import('node:events');
+    const fakeReq = Object.assign(new EventEmitter(), {
+      method: 'POST',
+      url: '/api/analyze',
+      headers: {
+        authorization: 'Bearer valid-token',
+        'content-type': 'application/json',
+        forwarded: 'for=198.51.100.1;proto=https',
+      },
+      readableEnded: true,
+      body: { text: 'short', inputType: 'text', language: 'en' },
+      socket: { remoteAddress: '198.51.100.1' },
+    });
+
+    const headers: Record<string, string | string[]> = {};
+    let bodyText = '';
+    const fakeRes = Object.assign(new EventEmitter(), {
+      statusCode: 200,
+      writableEnded: false,
+      headersSent: false,
+      setHeader(name: string, val: string | string[]) {
+        headers[name.toLowerCase()] = val;
+      },
+      getHeader(name: string) {
+        return headers[name.toLowerCase()];
+      },
+      removeHeader(name: string) {
+        delete headers[name.toLowerCase()];
+      },
+      writeHead(code: number) {
+        fakeRes.statusCode = code;
+        return fakeRes;
+      },
+      write(chunk: unknown) {
+        bodyText += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+        return true;
+      },
+      end(chunk?: unknown) {
+        if (chunk) {
+          bodyText += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+        }
+        fakeRes.writableEnded = true;
+        fakeRes.headersSent = true;
+        fakeRes.emit('finish');
+        return fakeRes;
+      },
+    });
+
+    await vercelHandler(fakeReq as never, fakeRes as never);
+    const parsedBody = JSON.parse(bodyText) as { code: string; requestId: string };
+    expect(fakeRes.statusCode).toBe(400);
+    expect(parsedBody.code).toBe('INVALID_INPUT');
+    expect(parsedBody.requestId).toBeTruthy();
   });
 });
